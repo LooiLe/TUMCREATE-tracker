@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
+import './globals.css';
+import { StoreProvider } from '@/lib/store';
+import { Header } from '@/components/common/Header';
+
+const inter = Inter({ subsets: ['latin'] });
+
+export const metadata: Metadata = {
+  title: 'TUMCREATE Progress — Research Activity & Milestone Platform',
+  description: 'A lightweight research progress and project visibility platform for TUMCREATE research teams.',
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className="h-full">
+      <body className={`${inter.className} min-h-full flex flex-col bg-zinc-50 text-zinc-900 antialiased`}>
+        <StoreProvider>
+          <Header />
+          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            {children}
+          </main>
+          <footer className="border-t border-zinc-200 py-6 text-center text-xs text-zinc-500 bg-white">
+            <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <img src="/logo.png" alt="TUMCREATE" className="h-5 w-auto object-contain" />
+                <span className="font-semibold text-zinc-700">Progress</span>
+                <span className="text-zinc-400">&bull; Phase 1 Pilot</span>
+              </div>
+              <p className="text-[11px] text-zinc-400">
+                Low-friction communication &bull; Project visibility &bull; Non-surveillance
+              </p>
+            </div>
+          </footer>
+        </StoreProvider>
+      </body>
+    </html>
+  );
+}
