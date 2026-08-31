@@ -967,7 +967,7 @@ export default function OrganisationOverviewPage() {
                       className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200"
                     >
                       <option value="all_pis">Principal Investigators & Project Leads (4 PIs)</option>
-                      <option value="lab_leads">Lab / Cluster Directors & Department Heads</option>
+                      <option value="lab_leads">Research Directors & Cluster Leads</option>
                       <option value="directors">Executive Board & TUMCREATE Directors</option>
                       <option value="all_researchers">All Authenticated TUMCREATE Researchers ({users.length} members)</option>
                     </select>

@@ -1,4 +1,12 @@
-export type UserRole = 'researcher' | 'project_lead' | 'admin';
+export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'intern' | 'admin';
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  pi: 'PI',
+  research_fellow: 'Research Fellow',
+  research_engineer: 'Research Engineer',
+  intern: 'Intern',
+  admin: 'Administrator',
+};
 
 export type UpdateType = 
   | 'working_on' 
@@ -39,7 +47,6 @@ export interface User {
   title?: string;
   bio?: string;
   skills?: string[];
-  department?: string;
   location?: string;
 }
 
@@ -138,11 +145,15 @@ export interface DocumentFile {
   size: number;
   mimeType: string;
   dataUrl?: string; // base64 or blob URL
+  url?: string;
+  fileType?: string;
+  fileSize?: string;
   projectId?: string | null;
   folderId?: string | null;
   uploadedBy: string;
   tags?: string[];
   description?: string;
+  uploadedAt?: string;
   createdAt: string;
 }
 

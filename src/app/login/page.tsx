@@ -28,15 +28,6 @@ import {
   BadgeCheck
 } from 'lucide-react';
 
-const DEPARTMENTS = [
-  'Electromobility & Energy Systems',
-  'Autonomous Mobility & Fleet AI',
-  'Hardware & Edge Computing',
-  'Urban AI & Sensor Networks',
-  'Executive Management & Research Operations',
-  'Computational Materials & Simulation'
-];
-
 type AuthMode = 'login' | 'signup';
 type SignUpStep = 'details' | 'otp';
 
@@ -58,8 +49,7 @@ export default function LoginPage() {
   const [signUpName, setSignUpName] = useState('');
   const [signUpInstId, setSignUpInstId] = useState('');
   const [signUpEmail, setSignUpEmail] = useState('');
-  const [signUpDept, setSignUpDept] = useState(DEPARTMENTS[0]);
-  const [signUpRole, setSignUpRole] = useState<UserRole>('researcher');
+  const [signUpRole, setSignUpRole] = useState<UserRole>('research_fellow');
   const [signUpTitle, setSignUpTitle] = useState('Research Associate');
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpConfirmPassword, setSignUpConfirmPassword] = useState('');
@@ -228,7 +218,6 @@ export default function LoginPage() {
       password: signUpPassword,
       role: signUpRole,
       title: signUpTitle.trim() || 'Research Associate',
-      department: signUpDept,
       location: 'CREATE Tower, Level 10',
       bio: 'TUMCREATE Researcher collaborating on interdisciplinary grant initiatives.',
       skills: ['Research & Engineering', 'TUMCREATE Initiatives'],
@@ -482,36 +471,21 @@ export default function LoginPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Department / Lab Cluster
-                      </label>
-                      <select
-                        value={signUpDept}
-                        onChange={(e) => setSignUpDept(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                      >
-                        {DEPARTMENTS.map(d => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                        System Role
-                      </label>
-                      <select
-                        value={signUpRole}
-                        onChange={(e) => setSignUpRole(e.target.value as UserRole)}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                      >
-                        <option value="researcher">Researcher / Fellow</option>
-                        <option value="project_lead">Project Lead / PI</option>
-                        <option value="admin">Administrator</option>
-                      </select>
-                    </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                      System Role
+                    </label>
+                    <select
+                      value={signUpRole}
+                      onChange={(e) => setSignUpRole(e.target.value as UserRole)}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
+                    >
+                      <option value="pi">PI (Principal Investigator)</option>
+                      <option value="research_fellow">Research Fellow</option>
+                      <option value="research_engineer">Research Engineer</option>
+                      <option value="intern">Intern</option>
+                      <option value="admin">Administrator</option>
+                    </select>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

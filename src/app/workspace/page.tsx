@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
+import { ROLE_LABELS } from '@/types';
 import { ProjectCard } from '@/components/project/ProjectCard';
 import { UpdateCard } from '@/components/feed/UpdateCard';
 import { QuickComposer } from '@/components/composer/QuickComposer';
@@ -33,7 +34,6 @@ export default function WorkspacePage() {
   const [showSSOModal, setShowSSOModal] = useState(false);
   const [editTitle, setEditTitle] = useState(currentUser.title || '');
   const [editBio, setEditBio] = useState(currentUser.bio || '');
-  const [editDept, setEditDept] = useState(currentUser.department || '');
   const [editLocation, setEditLocation] = useState(currentUser.location || '');
   const [editSkills, setEditSkills] = useState(currentUser.skills?.join(', ') || '');
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -59,7 +59,6 @@ export default function WorkspacePage() {
   const handleOpenEdit = () => {
     setEditTitle(currentUser.title || '');
     setEditBio(currentUser.bio || '');
-    setEditDept(currentUser.department || '');
     setEditLocation(currentUser.location || '');
     setEditSkills(currentUser.skills?.join(', ') || '');
     setSavedSuccess(false);
@@ -76,7 +75,6 @@ export default function WorkspacePage() {
     updateUserProfile(currentUser.id, {
       title: editTitle.trim() || undefined,
       bio: editBio.trim() || undefined,
-      department: editDept.trim() || undefined,
       location: editLocation.trim() || undefined,
       skills: skillsArray.length > 0 ? skillsArray : undefined,
     });
@@ -100,21 +98,21 @@ export default function WorkspacePage() {
               currentUser.name.charAt(0)
             )}
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 break-words" title={currentUser.name}>
                 {currentUser.name}
               </h1>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-medium capitalize">
-                {currentUser.role.replace('_', ' ')}
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-medium shrink-0">
+                {ROLE_LABELS[currentUser.role] || currentUser.role}
               </span>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate" title={currentUser.title}>
               {currentUser.title || 'Researcher'} &bull; {currentUser.institutionalId}
             </p>
-            {currentUser.department && (
+            {currentUser.location && (
               <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5">
-                {currentUser.department} {currentUser.location ? `• ${currentUser.location}` : ''}
+                {currentUser.location}
               </p>
             )}
           </div>
@@ -171,32 +169,17 @@ export default function WorkspacePage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Department / Lab
-                  </label>
-                  <input
-                    type="text"
-                    value={editDept}
-                    onChange={(e) => setEditDept(e.target.value)}
-                    placeholder="e.g. Embedded Computing Lab"
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500 text-zinc-900 dark:text-zinc-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Location / Office
-                  </label>
-                  <input
-                    type="text"
-                    value={editLocation}
-                    onChange={(e) => setEditLocation(e.target.value)}
-                    placeholder="e.g. CREATE Tower, Level 10"
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500 text-zinc-900 dark:text-zinc-100"
-                  />
-                </div>
+              <div>
+                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Location / Office
+                </label>
+                <input
+                  type="text"
+                  value={editLocation}
+                  onChange={(e) => setEditLocation(e.target.value)}
+                  placeholder="e.g. CREATE Tower, Level 10"
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500 text-zinc-900 dark:text-zinc-100"
+                />
               </div>
 
               <div>

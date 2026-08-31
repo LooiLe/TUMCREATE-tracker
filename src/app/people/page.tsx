@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
+import { ROLE_LABELS, UserRole } from '@/types';
 import { 
   Users, 
   Search, 
@@ -26,17 +27,7 @@ export default function PeopleDirectoryPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
-  const [selectedDept, setSelectedDept] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'synergy'>('grid');
-
-  // Unique departments
-  const departments = useMemo(() => {
-    const set = new Set<string>();
-    users.forEach(u => {
-      if (u.department) set.add(u.department);
-    });
-    return Array.from(set);
-  }, [users]);
 
   // Filtered researchers
   const filteredUsers = useMemo(() => {
@@ -47,15 +38,13 @@ export default function PeopleDirectoryPage() {
         user.email.toLowerCase().includes(query) ||
         user.title?.toLowerCase().includes(query) ||
         user.skills?.some(s => s.toLowerCase().includes(query)) ||
-        user.department?.toLowerCase().includes(query) ||
         user.institutionalId.toLowerCase().includes(query);
 
       const matchesRole = selectedRole === 'all' || user.role === selectedRole;
-      const matchesDept = selectedDept === 'all' || user.department === selectedDept;
 
-      return matchesQuery && matchesRole && matchesDept;
+      return matchesQuery && matchesRole;
     });
-  }, [users, searchQuery, selectedRole, selectedDept]);
+  }, [users, searchQuery, selectedRole]);
 
   // Interdisciplinary Synergy Insights
   const multiProjectResearchers = useMemo(() => {
@@ -153,7 +142,6 @@ export default function PeopleDirectoryPage() {
                         {user.name}
                       </h3>
                       <p className="text-xs text-zinc-500 truncate">{user.title}</p>
-                      <span className="text-[10px] text-zinc-400">{user.department}</span>
                     </div>
                   </div>
 
@@ -217,7 +205,7 @@ export default function PeopleDirectoryPage() {
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
               
               {/* Search Input */}
-              <div className="md:col-span-6 relative">
+              <div className="md:col-span-8 relative">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -228,31 +216,19 @@ export default function PeopleDirectoryPage() {
                 />
               </div>
 
-              {/* Department Filter */}
-              <div className="md:col-span-3">
-                <select
-                  value={selectedDept}
-                  onChange={(e) => setSelectedDept(e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                >
-                  <option value="all">All Departments ({departments.length})</option>
-                  {departments.map(d => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-
               {/* Role Filter */}
-              <div className="md:col-span-3">
+              <div className="md:col-span-4">
                 <select
                   value={selectedRole}
                   onChange={(e) => setSelectedRole(e.target.value)}
                   className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                 >
                   <option value="all">All Roles</option>
-                  <option value="researcher">Researcher / PhD</option>
-                  <option value="project_lead">Project Lead / PI</option>
-                  <option value="admin">Organisation Administrator</option>
+                  <option value="pi">PI (Principal Investigator)</option>
+                  <option value="research_fellow">Research Fellow</option>
+                  <option value="research_engineer">Research Engineer</option>
+                  <option value="intern">Intern</option>
+                  <option value="admin">Administrator</option>
                 </select>
               </div>
 
@@ -261,11 +237,10 @@ export default function PeopleDirectoryPage() {
             {/* Quick Result Counter */}
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 pt-1 border-t border-zinc-100 dark:border-zinc-800/80">
               <span>Showing <strong>{filteredUsers.length}</strong> researchers & members</span>
-              {(searchQuery || selectedDept !== 'all' || selectedRole !== 'all') && (
+              {(searchQuery || selectedRole !== 'all') && (
                 <button
                   onClick={() => {
                     setSearchQuery('');
-                    setSelectedDept('all');
                     setSelectedRole('all');
                   }}
                   className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
@@ -305,18 +280,18 @@ export default function PeopleDirectoryPage() {
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <h2 className="text-base font-bold text-zinc-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                          <h2 className="text-base font-bold text-zinc-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" title={user.name}>
                             {user.name}
                           </h2>
                         </div>
                         
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5" title={user.title}>
                           {user.title}
                         </p>
 
                         <div className="flex items-center gap-1.5 mt-1.5">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 capitalize">
-                            {user.role.replace('_', ' ')}
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                            {ROLE_LABELS[user.role] || user.role}
                           </span>
                           <span className="text-[10px] font-mono text-zinc-400">
                             {user.institutionalId}
@@ -356,13 +331,15 @@ export default function PeopleDirectoryPage() {
                       </div>
                     )}
 
-                    {/* Department / Lab */}
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-1.5">
-                      <FolderKanban className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0" />
-                      <span className="truncate">
-                        {user.department || 'TUMCREATE Research Lab'}
-                      </span>
-                    </div>
+                    {/* Location */}
+                    {user.location && (
+                      <div className="text-xs text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0" />
+                        <span className="truncate">
+                          {user.location}
+                        </span>
+                      </div>
+                    )}
 
                   </div>
 

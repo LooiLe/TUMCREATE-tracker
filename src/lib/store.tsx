@@ -17,7 +17,6 @@ import {
   AuditLogEntry,
   UserRole,
   AppNotification,
-  NotificationType,
   CollaborationSignal,
   CollaborationSignalType
 } from '@/types';
@@ -45,6 +44,11 @@ interface StoreContextType {
   documents: DocumentFile[];
   auditLogs: AuditLogEntry[];
   
+  // Supabase Database Connection Status
+  isDbConnected: boolean;
+  isSyncing: boolean;
+  refreshData: () => Promise<void>;
+
   // Notifications
   notifications: AppNotification[];
   unreadNotificationsCount: number;
@@ -133,11 +137,11 @@ interface StoreContextType {
     details?: string;
   }) => void;
 
-  // Collaboration Signals Actions (PRD Section 22/23)
-  addCollaborationSignal: (updateId: string, type: import('@/types').CollaborationSignalType, note?: string) => import('@/types').CollaborationSignal;
+  // Collaboration Signals Actions
+  addCollaborationSignal: (updateId: string, type: CollaborationSignalType, note?: string) => CollaborationSignal;
   removeCollaborationSignal: (updateId: string, signalId: string) => void;
 
-  // Project Member Management (PRD Section 10/15)
+  // Project Member Management
   updateProjectMembers: (projectId: string, memberIds: string[]) => void;
 
   // Export Capabilities
@@ -173,8 +177,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isDbConnected, setIsDbConnected] = useState(false);
 
-  // Load from LocalStorage on client mount
+  // Sync with Supabase API
+  const refreshData = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const res = await fetch('/api/sync');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          const { 
+            users: dbUsers, 
+            projects: dbProjects, 
+            milestones: dbMilestones, 
+            kpis: dbKpis, 
+            folders: dbFolders, 
+            documents: dbDocuments, 
+            updates: dbUpdates, 
+            auditLogs: dbAuditLogs 
+          } = json.data;
+
+          if (dbUsers && dbUsers.length > 0) setUsers(dbUsers);
+          if (dbProjects && dbProjects.length > 0) setProjects(dbProjects);
+          if (dbMilestones && dbMilestones.length > 0) setMilestones(dbMilestones);
+          if (dbKpis && dbKpis.length > 0) setKpis(dbKpis);
+          if (dbFolders && dbFolders.length > 0) setFolders(dbFolders);
+          if (dbDocuments && dbDocuments.length > 0) setDocuments(dbDocuments);
+          if (dbUpdates && dbUpdates.length > 0) setUpdates(dbUpdates);
+          if (dbAuditLogs && dbAuditLogs.length > 0) setAuditLogs(dbAuditLogs);
+          setIsDbConnected(true);
+        }
+      }
+    } catch (err) {
+      console.warn('Supabase sync warning (using cached data):', err);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  // Initial mount: load cached local storage for instant render, then sync from Supabase database
   useEffect(() => {
     try {
       const savedUpdates = localStorage.getItem(STORAGE_KEY_PREFIX + 'updates');
@@ -213,8 +256,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       console.warn('Could not load stored data', e);
     } finally {
       setIsLoaded(true);
+      // Fetch latest live data from Supabase
+      refreshData();
     }
-  }, []);
+  }, [refreshData]);
 
   const setCurrentUser = useCallback((user: User) => {
     setCurrentUserState(user);
@@ -247,7 +292,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { success: false, isNew: true };
   }, [users, setCurrentUser]);
 
-  // Save to LocalStorage
+  // Save to LocalStorage cache
   useEffect(() => {
     if (!isLoaded) return;
     try {
@@ -272,7 +317,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const usersMap = useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
   const foldersMap = useMemo(() => new Map(folders.map(f => [f.id, f])), [folders]);
 
-  // Log Audit Action Helper
+  // Log Audit Action Helper (Local + Supabase)
   const logAudit = useCallback((data: {
     action: string;
     targetType: AuditLogEntry['targetType'];
@@ -289,6 +334,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       details: data.details,
     };
     setAuditLogs(prev => [entry, ...prev]);
+
+    // Persist to Supabase
+    fetch('/api/audit-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry),
+    }).catch(e => console.warn('Supabase audit log error:', e));
   }, [currentUser.id]);
 
   // Compute updates visible to the current active persona
@@ -298,7 +350,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [updates, currentUser, projectsMap]);
 
-  // Reactive Notifications derived from blockers, milestone due dates, and project activity
+  // Reactive Notifications
   const notifications: AppNotification[] = useMemo(() => {
     const list: AppNotification[] = [];
     const myProjectIds = new Set(
@@ -446,6 +498,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       tags: data.tags,
       links: data.links || [],
       documentIds: data.documentIds || [],
+      signals: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -457,6 +510,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: newUpdate.id,
       details: data.text.slice(0, 100) + (data.text.length > 100 ? '...' : ''),
     });
+
+    // Persist to Supabase
+    fetch('/api/updates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newUpdate),
+    }).catch(e => console.warn('Supabase create update error:', e));
+
     return newUpdate;
   };
 
@@ -481,6 +542,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: updateId,
       details: `Resolution note: "${resolutionNote}"`,
     });
+
+    // Persist to Supabase
+    fetch(`/api/updates/${updateId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        isResolved: true,
+        resolvedById: resolverId,
+        resolutionNote: resolutionNote.trim(),
+      }),
+    }).catch(e => console.warn('Supabase resolve blocker error:', e));
   };
 
   const deleteUpdate = (id: string) => {
@@ -492,6 +564,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: id,
       details: target ? target.text.slice(0, 60) : undefined,
     });
+
+    // Persist to Supabase
+    fetch(`/api/updates/${id}`, {
+      method: 'DELETE',
+    }).catch(e => console.warn('Supabase delete update error:', e));
   };
 
   const addMilestone = (data: {
@@ -517,6 +594,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: newMs.id,
       details: `Target date: ${data.targetDate} for project: ${proj?.name || data.projectId}`,
     });
+
+    // Persist to Supabase
+    fetch('/api/milestones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newMs),
+    }).catch(e => console.warn('Supabase create milestone error:', e));
+
     return newMs;
   };
 
@@ -529,6 +614,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: id,
       details: ms ? `Milestone: ${ms.name}` : undefined,
     });
+
+    // Persist to Supabase
+    fetch(`/api/milestones/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }).catch(e => console.warn('Supabase update milestone error:', e));
   };
 
   const deleteMilestone = (id: string) => {
@@ -540,6 +632,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: id,
       details: ms ? ms.name : undefined,
     });
+
+    // Persist to Supabase
+    fetch(`/api/milestones/${id}`, {
+      method: 'DELETE',
+    }).catch(e => console.warn('Supabase delete milestone error:', e));
   };
 
   const updateProjectStatus = (projectId: string, status: ProjectStatus) => {
@@ -551,6 +648,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: projectId,
       details: proj ? proj.name : undefined,
     });
+
+    // Persist to Supabase
+    fetch(`/api/projects/${projectId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }).catch(e => console.warn('Supabase update project status error:', e));
   };
 
   const createProject = (data: Omit<Project, 'id'>) => {
@@ -565,6 +669,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: newProj.id,
       details: data.description.slice(0, 100),
     });
+
+    // Persist to Supabase
+    fetch('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newProj),
+    }).catch(e => console.warn('Supabase create project error:', e));
+
     return newProj;
   };
 
@@ -576,6 +688,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: id,
       details: `Fields changed: ${Object.keys(data).join(', ')}`,
     });
+
+    // Persist to Supabase
+    fetch(`/api/projects/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch(e => console.warn('Supabase update project error:', e));
   };
 
   // KPI Handlers
@@ -606,6 +725,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: newKpi.id,
       details: `Target: ${data.target} ${data.unit || ''} (Status: ${data.status})`,
     });
+
+    // Persist to Supabase
+    fetch('/api/kpis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newKpi),
+    }).catch(e => console.warn('Supabase create KPI error:', e));
+
     return newKpi;
   };
 
@@ -617,6 +744,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: id,
       details: `Status / Value adjusted`,
     });
+
+    // Persist to Supabase
+    fetch(`/api/kpis/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch(e => console.warn('Supabase update KPI error:', e));
   };
 
   const deleteKPI = (id: string) => {
@@ -626,6 +760,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetType: 'kpi',
       targetId: id,
     });
+
+    // Persist to Supabase
+    fetch(`/api/kpis/${id}`, {
+      method: 'DELETE',
+    }).catch(e => console.warn('Supabase delete KPI error:', e));
   };
 
   // Folder Handlers
@@ -648,6 +787,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetType: 'document',
       targetId: newFolder.id,
     });
+
+    // Persist to Supabase
+    fetch('/api/folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newFolder),
+    }).catch(e => console.warn('Supabase create folder error:', e));
+
     return newFolder;
   };
 
@@ -660,6 +807,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetType: 'document',
       targetId: id,
     });
+
+    // Persist to Supabase
+    fetch(`/api/folders/${id}`, {
+      method: 'DELETE',
+    }).catch(e => console.warn('Supabase delete folder error:', e));
   };
 
   // Document Handlers
@@ -679,11 +831,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       size: data.size,
       mimeType: data.mimeType,
       dataUrl: data.dataUrl,
+      url: data.dataUrl || `https://storage.tum-create.edu.sg/files/${Date.now()}-${encodeURIComponent(data.name)}`,
+      fileType: data.mimeType,
+      fileSize: `${(data.size / (1024 * 1024)).toFixed(1)} MB`,
       projectId: data.projectId || null,
       folderId: data.folderId || null,
       uploadedBy: currentUser.id,
       tags: data.tags || [],
       description: data.description?.trim(),
+      uploadedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
     };
     setDocuments(prev => [newDoc, ...prev]);
@@ -693,6 +849,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: newDoc.id,
       details: `Size: ${(data.size / 1024).toFixed(1)} KB`,
     });
+
+    // Persist to Supabase
+    fetch('/api/documents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newDoc),
+    }).catch(e => console.warn('Supabase upload document error:', e));
+
     return newDoc;
   };
 
@@ -704,6 +868,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetType: 'document',
       targetId: id,
     });
+
+    // Persist to Supabase
+    fetch(`/api/documents/${id}`, {
+      method: 'DELETE',
+    }).catch(e => console.warn('Supabase delete document error:', e));
   };
 
   // User & Team Management
@@ -719,6 +888,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: userId,
       details: target ? `User: ${target.name} (${target.email})` : undefined,
     });
+
+    // Persist to Supabase
+    fetch(`/api/users/${userId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    }).catch(e => console.warn('Supabase update user role error:', e));
   };
 
   const addUser = (data: Omit<User, 'id'>) => {
@@ -733,6 +909,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: newUser.id,
       details: `Email: ${data.email}, Role: ${data.role}`,
     });
+
+    // Persist to Supabase
+    fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newUser),
+    }).catch(e => console.warn('Supabase add user error:', e));
+
     return newUser;
   };
 
@@ -747,9 +931,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: userId,
       details: `Fields: ${Object.keys(data).join(', ')}`,
     });
+
+    // Persist to Supabase
+    fetch(`/api/users/${userId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch(e => console.warn('Supabase update user profile error:', e));
   };
 
-  // Peer Collaboration Signals Handlers (PRD Section 22/23)
+  // Peer Collaboration Signals Handlers
   const addCollaborationSignal = (
     updateId: string, 
     type: CollaborationSignalType, 
@@ -780,6 +971,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       details: note ? `Note: "${note}"` : undefined,
     });
 
+    // Persist to Supabase
+    fetch(`/api/updates/${updateId}/signals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newSignal),
+    }).catch(e => console.warn('Supabase add signal error:', e));
+
     return newSignal;
   };
 
@@ -797,9 +995,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetType: 'update',
       targetId: updateId,
     });
+
+    // Persist to Supabase
+    fetch(`/api/updates/${updateId}/signals?signalId=${signalId}`, {
+      method: 'DELETE',
+    }).catch(e => console.warn('Supabase remove signal error:', e));
   };
 
-  // In-Place Project Member Management (PRD Section 10/15)
+  // In-Place Project Member Management
   const updateProjectMembers = (projectId: string, memberIds: string[]) => {
     setProjects(prev => prev.map(p => p.id === projectId ? { ...p, memberIds } : p));
     logAudit({
@@ -808,6 +1011,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       targetId: projectId,
       details: `Active team size: ${memberIds.length} members`,
     });
+
+    // Persist to Supabase
+    fetch(`/api/projects/${projectId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberIds }),
+    }).catch(e => console.warn('Supabase update roster error:', e));
   };
 
   // Export Utilities
@@ -915,6 +1125,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         folders,
         documents,
         auditLogs,
+        isDbConnected,
+        isSyncing,
+        refreshData,
         notifications,
         unreadNotificationsCount,
         markNotificationRead,

@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
+import { ROLE_LABELS } from '@/types';
 import { ProjectStatusBadge } from '@/components/project/ProjectStatusBadge';
 import { 
   Users, 
@@ -114,8 +115,8 @@ export default function ResearcherProfilePage() {
               <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
                 {user.name}
               </h1>
-              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300 capitalize">
-                {user.role.replace('_', ' ')}
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300">
+                {ROLE_LABELS[user.role] || user.role}
               </span>
               <span className="text-xs font-mono font-medium px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
                 {user.institutionalId}
@@ -126,14 +127,8 @@ export default function ResearcherProfilePage() {
               {user.title || 'Researcher'}
             </p>
 
-            {/* Department & Location */}
+            {/* Location & Email */}
             <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400 pt-1">
-              {user.department && (
-                <div className="flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>{user.department}</span>
-                </div>
-              )}
               {user.location && (
                 <div className="flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-zinc-400" />

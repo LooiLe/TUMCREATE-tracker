@@ -7,6 +7,10 @@
   --foreground: #18181b;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   background-color: #fafafa;
   color: #18181b;

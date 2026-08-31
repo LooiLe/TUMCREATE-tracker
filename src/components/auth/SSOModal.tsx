@@ -30,15 +30,6 @@ interface SSOModalProps {
   onClose: () => void;
 }
 
-const DEPARTMENTS = [
-  'Electromobility & Energy Systems',
-  'Autonomous Mobility & Fleet AI',
-  'Hardware & Edge Computing',
-  'Urban AI & Sensor Networks',
-  'Executive Management & Research Operations',
-  'Computational Materials & Simulation'
-];
-
 export function SSOModal({ isOpen, onClose }: SSOModalProps) {
   const { users, currentUser, setCurrentUser, addUser, logAudit } = useStore();
   const [activeTab, setActiveTab] = useState<'verify_signin' | 'register'>('verify_signin');
@@ -61,9 +52,8 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [institutionalId, setInstitutionalId] = useState('');
-  const [role, setRole] = useState<UserRole>('researcher');
+  const [role, setRole] = useState<UserRole>('research_fellow');
   const [title, setTitle] = useState('');
-  const [department, setDepartment] = useState(DEPARTMENTS[0]);
   const [location, setLocation] = useState('CREATE Tower, Level 10');
   const [bio, setBio] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
@@ -232,7 +222,6 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       institutionalId: institutionalId.trim(),
       role,
       title: title.trim() || 'Research Associate',
-      department,
       location: location.trim(),
       bio: bio.trim() || 'TUMCREATE Researcher contributing to interdisciplinary research initiatives.',
       skills: skills.length > 0 ? skills : ['Interdisciplinary Research', 'TUMCREATE Initiatives'],
@@ -245,7 +234,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       action: 'register_email_code',
       targetType: 'user',
       targetId: newUser.id,
-      details: `Self-service onboarding completed after email code verification (${department})`
+      details: `Self-service onboarding completed after email code verification`
     });
 
     setSuccessMsg(`Welcome to TUMCREATE Progress, ${newUser.name}!`);
@@ -657,7 +646,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
                       />
                     </div>
 
-                    <div>
+                    <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
                         System Role
                       </label>
@@ -666,24 +655,11 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
                         onChange={(e) => setRole(e.target.value as UserRole)}
                         className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                       >
-                        <option value="researcher">Researcher / PhD Candidate</option>
-                        <option value="project_lead">Project Lead / Principal Investigator</option>
+                        <option value="pi">PI (Principal Investigator)</option>
+                        <option value="research_fellow">Research Fellow</option>
+                        <option value="research_engineer">Research Engineer</option>
+                        <option value="intern">Intern</option>
                         <option value="admin">Administrator</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Department / Lab Cluster
-                      </label>
-                      <select
-                        value={department}
-                        onChange={(e) => setDepartment(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                      >
-                        {DEPARTMENTS.map(d => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
                       </select>
                     </div>
                   </div>

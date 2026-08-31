@@ -11,8 +11,10 @@ datasource db {
 }
 
 enum UserRole {
-  researcher
-  project_lead
+  pi
+  research_fellow
+  research_engineer
+  intern
   admin
 }
 
@@ -67,9 +69,8 @@ model User {
   email           String   @unique
   institutionalId String   @unique @map("institutional_id")
   avatarUrl       String?  @map("avatar_url")
-  role            UserRole @default(researcher)
+  role            UserRole @default(research_fellow)
   title           String?
-  department      String?
   location        String?
   bio             String?
   skills          String[] @default([])
@@ -97,7 +98,6 @@ model Project {
   status        ProjectStatus @default(not_started)
   startDate     DateTime      @map("start_date")
   targetEndDate DateTime?     @map("target_end_date")
-  department    String?
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 

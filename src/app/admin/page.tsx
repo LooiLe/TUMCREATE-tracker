@@ -64,8 +64,7 @@ export default function AdminConsolePage() {
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserInstId, setNewUserInstId] = useState('');
   const [newUserTitle, setNewUserTitle] = useState('');
-  const [newUserRole, setNewUserRole] = useState<UserRole>('researcher');
-  const [newUserDepartment, setNewUserDepartment] = useState('Electromobility & Energy Systems');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('research_fellow');
 
   // Is Admin?
   const isAdmin = currentUser.role === 'admin';
@@ -99,7 +98,6 @@ export default function AdminConsolePage() {
       institutionalId: newUserInstId.trim() || `TUM-${Math.floor(1000 + Math.random() * 9000)}`,
       role: newUserRole,
       title: newUserTitle.trim() || undefined,
-      department: newUserDepartment.trim() || undefined,
     });
 
     // Reset & Close
@@ -107,7 +105,7 @@ export default function AdminConsolePage() {
     setNewUserEmail('');
     setNewUserInstId('');
     setNewUserTitle('');
-    setNewUserRole('researcher');
+    setNewUserRole('research_fellow');
     setShowAddUserModal(false);
   };
 
@@ -232,7 +230,6 @@ export default function AdminConsolePage() {
                   <tr>
                     <th className="px-4 py-3">Researcher</th>
                     <th className="px-4 py-3">Institutional ID</th>
-                    <th className="px-4 py-3">Department / Lab</th>
                     <th className="px-4 py-3">Assigned Role</th>
                     <th className="px-4 py-3 text-right">Quick Action</th>
                   </tr>
@@ -269,11 +266,6 @@ export default function AdminConsolePage() {
                           {u.institutionalId}
                         </td>
 
-                        {/* Department */}
-                        <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">
-                          {u.department || 'TUMCREATE Lab'}
-                        </td>
-
                         {/* Role Selector */}
                         <td className="px-4 py-3">
                           <select
@@ -281,8 +273,10 @@ export default function AdminConsolePage() {
                             onChange={(e) => updateUserRole(u.id, e.target.value as UserRole)}
                             className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
                           >
-                            <option value="researcher">Researcher</option>
-                            <option value="project_lead">Project Lead</option>
+                            <option value="pi">PI</option>
+                            <option value="research_fellow">Research Fellow</option>
+                            <option value="research_engineer">Research Engineer</option>
+                            <option value="intern">Intern</option>
                             <option value="admin">Administrator</option>
                           </select>
                         </td>
@@ -579,24 +573,13 @@ export default function AdminConsolePage() {
                     onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                     className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                   >
-                    <option value="researcher">Researcher</option>
-                    <option value="project_lead">Project Lead</option>
+                    <option value="pi">PI (Principal Investigator)</option>
+                    <option value="research_fellow">Research Fellow</option>
+                    <option value="research_engineer">Research Engineer</option>
+                    <option value="intern">Intern</option>
                     <option value="admin">Administrator</option>
                   </select>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Department / Laboratory
-                </label>
-                <input
-                  type="text"
-                  value={newUserDepartment}
-                  onChange={(e) => setNewUserDepartment(e.target.value)}
-                  placeholder="e.g. Electromobility & Energy Systems"
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                />
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">

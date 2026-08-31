@@ -54,108 +54,157 @@ export function Header() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSSOModal, setShowSSOModal] = useState(false);
+  const [showMoreNav, setShowMoreNav] = useState(false);
   const [notifFilter, setNotifFilter] = useState<'all' | 'blocker' | 'milestone_due' | 'project_update' | 'collaboration_signal'>('all');
 
-  const navItems = [
+  const primaryNavItems = [
     { label: 'Feed', href: '/', icon: Activity },
     { label: 'Overview', href: '/overview', icon: BarChart3 },
     { label: 'Projects', href: '/projects', icon: FolderKanban },
     { label: 'Documents', href: '/documents', icon: Files },
     { label: 'People', href: '/people', icon: Users },
+  ];
+
+  const secondaryNavItems = [
     { label: 'Workspace', href: '/workspace', icon: UserCheck },
     { label: 'Search', href: '/search', icon: Search },
     { label: 'Admin', href: '/admin', icon: ShieldCheck },
   ];
 
+  const navItems = [...primaryNavItems, ...secondaryNavItems];
+
   const isLoginPage = pathname === '/login';
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+      <div className="w-full max-w-[1240px] 2xl:max-w-[1480px] mx-auto px-3 sm:px-4 lg:px-6">
+        <div className="flex items-center justify-between gap-2 md:gap-4 h-16">
           
           {/* Logo & Brand */}
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-3 group py-1">
+          <div className="flex items-center shrink-0">
+            <Link href="/" className="flex items-center gap-2.5 group py-1 shrink-0">
               <Image 
                 src="/logo.png" 
                 alt="TUMCREATE Logo" 
-                width={130} 
-                height={28} 
-                style={{ width: 'auto', height: '28px' }}
-                className="h-7 w-auto object-contain group-hover:opacity-90 transition-opacity"
+                width={120} 
+                height={25} 
+                style={{ width: 'auto', height: '25px' }}
+                className="h-6 w-auto object-contain group-hover:opacity-90 transition-opacity shrink-0"
                 priority
               />
-              <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-zinc-900 dark:text-white tracking-tight text-lg">
+              <div className="h-5 w-px bg-zinc-200 dark:bg-zinc-700 mx-0.5 shrink-0" />
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="font-bold text-zinc-900 dark:text-white tracking-tight text-base whitespace-nowrap">
                   Progress
                 </span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300 uppercase tracking-wider whitespace-nowrap">
                   Pilot
                 </span>
               </div>
             </Link>
-
-            {/* Desktop Navigation */}
-            {!isLoginPage && (
-              <nav className="hidden xl:flex items-center gap-1">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                        isActive
-                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                          : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60'
-                      }`}
-                    >
-                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400'}`} />
-                      {item.label}
-                    </Link>
-                  );
-                })}
-              </nav>
-            )}
           </div>
 
-          {/* Compact Nav for Tablet/Laptop */}
+          {/* Desktop Navigation */}
           {!isLoginPage && (
-            <nav className="hidden md:flex xl:hidden items-center gap-1">
-              {navItems.slice(0, 5).map((item) => {
+            <nav className="hidden md:flex items-center gap-0.5 lg:gap-1">
+              {/* Primary 5 Tabs */}
+              {primaryNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    title={item.label}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       isActive
                         ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400'
+                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400'}`} />
                     <span>{item.label}</span>
                   </Link>
                 );
               })}
+
+              {/* Secondary Tabs on Ultra-Wide screens (2xl: 1536px+) */}
+              <div className="hidden 2xl:flex items-center gap-0.5 lg:gap-1">
+                {secondaryNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      title={item.label}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60'
+                      }`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400'}`} />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* More dropdown for Standard Laptops & Tablets (< 1536px) */}
+              <div className="relative 2xl:hidden shrink-0">
+                <button
+                  onClick={() => setShowMoreNav(!showMoreNav)}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    secondaryNavItems.some((item) => pathname.startsWith(item.href))
+                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                      : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400'
+                  }`}
+                >
+                  <span>More</span>
+                  <ChevronDown className="w-3 h-3 text-zinc-400" />
+                </button>
+
+                {showMoreNav && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowMoreNav(false)} />
+                    <div className="absolute left-0 mt-2 w-48 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                      {secondaryNavItems.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setShowMoreNav(false)}
+                            className={`flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium transition-colors ${
+                              isActive
+                                ? 'bg-blue-50/60 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 font-semibold'
+                                : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/80'
+                            }`}
+                          >
+                            <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400'}`} />
+                            <span>{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
             </nav>
           )}
 
           {/* Persona Switcher & Notification Controls */}
           {!isLoginPage ? (
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               
               {/* Notification Bell & Popover Drawer */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 onClick={() => setShowNotifications(!showNotifications)}
                 title="Notifications and research alerts"
-                className="relative text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 shadow-2xs cursor-pointer"
+                className="relative text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 shadow-2xs cursor-pointer shrink-0"
               >
                 <Bell className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
                 {unreadNotificationsCount > 0 && (
@@ -168,7 +217,7 @@ export function Header() {
               {showNotifications && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 py-3 z-50 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
+                  <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 max-w-[92vw] bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 py-3 z-50 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
                     
                     {/* Header */}
                     <div className="px-4 pb-2.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
@@ -298,21 +347,21 @@ export function Header() {
             </div>
 
             {/* Quick Export Dropdown */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
                 title="Export research reports & activity data"
-                className="text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 shadow-2xs"
+                className="text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 shadow-2xs shrink-0 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span className="hidden sm:inline">Export</span>
+                <span className="hidden lg:inline">Export</span>
                 <ChevronDown className="w-3 h-3 text-zinc-400" />
               </button>
 
               {showExportMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
-                  <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                     <div className="px-3.5 py-1.5 border-b border-zinc-100 dark:border-zinc-800">
                       <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
                         Export Research Data
@@ -364,36 +413,37 @@ export function Header() {
                 }
               }}
               title="Reset mock data to clean default"
-              className="text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200 p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5"
+              className="text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200 p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">
+              <span className="hidden xl:inline">
                 {showResetConfirm ? 'Confirm Reset?' : 'Reset'}
               </span>
             </button>
 
             {/* Persona Switcher Dropdown */}
-            <div className="relative">
+            <div className="relative shrink-0 flex items-center">
               <button
                 onClick={() => setShowPersonaMenu(!showPersonaMenu)}
-                className="flex items-center gap-2.5 p-1.5 pr-3 rounded-full border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 hover:border-blue-400 dark:hover:border-blue-500 transition-all text-left"
+                title={`Active Persona: ${currentUser.name} (${currentUser.role})`}
+                className="flex items-center gap-1.5 p-1 sm:p-1.5 xl:pr-2.5 rounded-full border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 hover:border-blue-400 dark:hover:border-blue-500 transition-all text-left shrink-0 cursor-pointer"
               >
-                <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-medium text-xs overflow-hidden">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-medium text-xs overflow-hidden shrink-0">
                   {currentUser.avatarUrl ? (
                     <img src={currentUser.avatarUrl} alt={currentUser.name} className="w-full h-full object-cover" />
                   ) : (
                     currentUser.name.charAt(0)
                   )}
                 </div>
-                <div className="hidden sm:block">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
+                <div className="hidden 2xl:block min-w-0 max-w-[160px]">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-tight truncate" title={currentUser.name}>
                     {currentUser.name}
                   </div>
-                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 capitalize">
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 capitalize truncate">
                     {currentUser.role.replace('_', ' ')}
                   </div>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-400 ml-0.5" />
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               </button>
 
               {showPersonaMenu && (
@@ -402,17 +452,50 @@ export function Header() {
                     className="fixed inset-0 z-40" 
                     onClick={() => setShowPersonaMenu(false)} 
                   />
-                  <div className="absolute right-0 mt-2 w-76 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-3.5 py-2 border-b border-zinc-100 dark:border-zinc-800">
-                      <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                        Switch Active Persona
-                      </p>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
-                        Test role-based visibility, admin controls & permission rules
-                      </p>
+                  <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 max-w-[92vw] bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 py-3 z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col max-h-[85vh]">
+                    {/* Header: Current User Card */}
+                    <div className="px-4 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm overflow-hidden shrink-0 shadow-xs mt-0.5">
+                          {currentUser.avatarUrl ? (
+                            <img src={currentUser.avatarUrl} alt={currentUser.name} className="w-full h-full object-cover" />
+                          ) : (
+                            currentUser.name.charAt(0)
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                            <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 break-words leading-snug" title={currentUser.name}>
+                              {currentUser.name}
+                            </h4>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
+                              Active
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 capitalize break-words leading-tight">
+                            {currentUser.role.replace('_', ' ')}
+                          </p>
+                          {currentUser.title && currentUser.title !== currentUser.name && (
+                            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5" title={currentUser.title}>
+                              {currentUser.title}
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="py-1 max-h-80 overflow-y-auto">
+                    {/* Switch Persona Subheader */}
+                    <div className="px-4 py-2 bg-zinc-50/70 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+                        Switch Active Persona
+                      </span>
+                      <span className="text-[10px] text-zinc-400 font-medium">
+                        {users.length} profiles
+                      </span>
+                    </div>
+
+                    {/* Persona List */}
+                    <div className="py-1 overflow-y-auto flex-1 max-h-60 divide-y divide-zinc-50 dark:divide-zinc-800/40">
                       {users.map((u) => {
                         const isSelected = u.id === currentUser.id;
                         return (
@@ -422,69 +505,71 @@ export function Header() {
                               setCurrentUser(u);
                               setShowPersonaMenu(false);
                             }}
-                            className={`w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition-colors ${
-                              isSelected ? 'bg-blue-50/60 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-medium' : 'text-zinc-700 dark:text-zinc-300'
+                            className={`w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer ${
+                              isSelected ? 'bg-blue-50/70 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-medium' : 'text-zinc-700 dark:text-zinc-300'
                             }`}
                           >
-                            <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-medium text-zinc-700 dark:text-zinc-200 overflow-hidden flex-shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-200 overflow-hidden shrink-0">
                               {u.avatarUrl ? (
                                 <img src={u.avatarUrl} alt={u.name} className="w-full h-full object-cover" />
                               ) : (
                                 u.name.charAt(0)
                               )}
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                                  {u.name}
-                                </span>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 capitalize">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate" title={u.name}>
+                                {u.name}
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 capitalize shrink-0 font-medium">
                                   {u.role.replace('_', ' ')}
                                 </span>
-                              </div>
-                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                                {u.title || u.institutionalId}
+                                {(u.title || u.institutionalId) && (
+                                  <span className="truncate text-zinc-400 dark:text-zinc-500 text-[10px]" title={u.title || u.institutionalId}>
+                                    {u.title || u.institutionalId}
+                                  </span>
+                                )}
                               </div>
                             </div>
                             {isSelected && (
-                              <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                              <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                             )}
                           </button>
                         );
                       })}
                     </div>
 
-                      {/* Dropdown Footer: Sign Out */}
-                      <div className="p-2 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowPersonaMenu(false);
-                            signOut();
-                            router.push('/login');
-                          }}
-                          className="w-full py-1.5 px-3 rounded-lg text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          <span>Sign Out</span>
-                        </button>
-                      </div>
-
+                    {/* Dropdown Footer: Institutional Login & Sign Out */}
+                    <div className="p-2 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPersonaMenu(false);
+                          router.push('/login');
+                        }}
+                        className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Institutional Sign-In / Code</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPersonaMenu(false);
+                          signOut();
+                          router.push('/login');
+                        }}
+                        className="w-full py-1.5 px-3 rounded-lg text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
                     </div>
-                  </>
-                )}
-              </div>
 
-              {/* Direct Login Quick Action Button */}
-              <button
-                onClick={() => router.push('/login')}
-                title="Institutional Email Verification"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-all cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline">Institutional Login</span>
-                <span className="xs:hidden">Login</span>
-              </button>
+                  </div>
+                </>
+              )}
+              </div>
             </div>
           ) : (
             <div className="text-xs text-zinc-400 font-medium">
