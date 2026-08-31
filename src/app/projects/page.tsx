@@ -16,16 +16,14 @@ import {
 } from 'lucide-react';
 
 export default function ProjectsPage() {
-  const { projects, teams, users, currentUser, createProject } = useStore();
+  const { projects, currentUser, createProject } = useStore();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTeam, setSelectedTeam] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
-  const [newTeamId, setNewTeamId] = useState<string>('');
   const [newStatus, setNewStatus] = useState<ProjectStatus>('on_track');
   const [newStartDate, setNewStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [newTargetEndDate, setNewTargetEndDate] = useState('');
@@ -36,7 +34,6 @@ export default function ProjectsPage() {
   const blockedCount = projects.filter(p => p.status === 'blocked').length;
 
   const filteredProjects = projects.filter((p) => {
-    if (selectedTeam !== 'all' && p.teamId !== selectedTeam) return false;
     if (selectedStatus !== 'all' && p.status !== selectedStatus) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -52,7 +49,6 @@ export default function ProjectsPage() {
     createProject({
       name: newTitle.trim(),
       description: newDesc.trim(),
-      teamId: newTeamId || null,
       leadId: currentUser.id,
       memberIds: [currentUser.id],
       status: newStatus,
@@ -62,7 +58,6 @@ export default function ProjectsPage() {
 
     setNewTitle('');
     setNewDesc('');
-    setNewTeamId('');
     setShowCreateModal(false);
   };
 
@@ -133,19 +128,6 @@ export default function ProjectsPage() {
 
         <div className="flex items-center gap-2.5 w-full sm:w-auto">
           <select
-            value={selectedTeam}
-            onChange={(e) => setSelectedTeam(e.target.value)}
-            className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
-          >
-            <option value="all">All Teams</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-
-          <select
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
             className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
@@ -193,7 +175,7 @@ export default function ProjectsPage() {
             <form onSubmit={handleCreateProject} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Project Title
+                  Project Title *
                 </label>
                 <input
                   type="text"
@@ -207,7 +189,7 @@ export default function ProjectsPage() {
 
               <div>
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Research Description & Scope
+                  Research Description & Scope *
                 </label>
                 <textarea
                   rows={3}
@@ -219,40 +201,20 @@ export default function ProjectsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Research Team
-                  </label>
-                  <select
-                    value={newTeamId}
-                    onChange={(e) => setNewTeamId(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="">Cross-Team / Unassigned</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Initial Health Status
-                  </label>
-                  <select
-                    value={newStatus}
-                    onChange={(e) => setNewStatus(e.target.value as ProjectStatus)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="on_track">On Track</option>
-                    <option value="at_risk">At Risk</option>
-                    <option value="blocked">Blocked</option>
-                    <option value="not_started">Not Started</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Initial Health Status
+                </label>
+                <select
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value as ProjectStatus)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="on_track">On Track</option>
+                  <option value="at_risk">At Risk</option>
+                  <option value="blocked">Blocked</option>
+                  <option value="not_started">Not Started</option>
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

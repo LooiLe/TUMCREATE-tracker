@@ -5,7 +5,6 @@ import { User, Project, Update } from '@/types';
  * PRD Section 14: Permissions and Visibility:
  * - private_draft: author only
  * - project: project members, project lead, or author
- * - team: members of the project's team, or author
  * - restricted: explicitly listed users in restrictedUserIds, or author
  * - organisation: all authenticated users
  */
@@ -44,14 +43,6 @@ export function canUserViewUpdate(
     return project.memberIds.includes(viewer.id) || project.leadId === viewer.id;
   }
 
-  // Team-scoped visibility
-  if (update.visibility === 'team') {
-    if (!update.projectId) return true;
-    const project = projectsMap.get(update.projectId);
-    if (!project || !project.teamId) return false;
-    return viewer.teamIds.includes(project.teamId);
-  }
-
   return false;
 }
 
@@ -73,8 +64,6 @@ export function getVisibilityLabel(visibility: Update['visibility']): string {
       return 'Private Draft (Only You)';
     case 'project':
       return 'Project Members';
-    case 'team':
-      return 'Team Members';
     case 'restricted':
       return 'Restricted Group';
     case 'organisation':

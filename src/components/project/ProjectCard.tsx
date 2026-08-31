@@ -19,10 +19,9 @@ interface ProjectCardProps {
 }
 
 export function ProjectCard({ project }: ProjectCardProps) {
-  const { usersMap, teamsMap, milestones } = useStore();
+  const { usersMap, milestones } = useStore();
 
   const lead = usersMap.get(project.leadId);
-  const team = project.teamId ? teamsMap.get(project.teamId) : null;
   
   const projectMilestones = milestones.filter(m => m.projectId === project.id);
   const nextMilestone = projectMilestones
@@ -34,11 +33,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-xs hover:border-zinc-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between group">
       <div>
-        {/* Header with Team & Status */}
+        {/* Header with Dates & Status */}
         <div className="flex items-start justify-between gap-3 mb-2.5">
-          <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            <Building2 className="w-3.5 h-3.5 text-zinc-400" />
-            <span className="truncate">{team?.name || 'Cross-Team Initiative'}</span>
+          <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-mono text-[11px]">
+            <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+            <span>{project.startDate} {project.targetEndDate ? `→ ${project.targetEndDate}` : ''}</span>
           </div>
           <ProjectStatusBadge status={project.status} size="sm" />
         </div>

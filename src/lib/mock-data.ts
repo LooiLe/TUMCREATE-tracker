@@ -1,23 +1,5 @@
-import { User, Team, Project, Milestone, Update, ProjectKPI, Folder, DocumentFile } from '@/types';
+import { User, Project, Milestone, Update, ProjectKPI, Folder, DocumentFile, AuditLogEntry } from '@/types';
 
-
-export const INITIAL_TEAMS: Team[] = [
-  {
-    id: 'team-1',
-    name: 'Electromobility & Energy Systems',
-    description: 'Next-generation electric vehicle architecture, fast charging infrastructure, and grid integration.',
-  },
-  {
-    id: 'team-2',
-    name: 'Autonomous Mobility & Fleet AI',
-    description: 'Perception algorithms, high-density traffic simulation, and cooperative autonomous fleet dispatch.',
-  },
-  {
-    id: 'team-3',
-    name: 'Hardware & Edge Computing',
-    description: 'Custom FPGA accelerators, real-time sensing hardware, and embedded vehicle telemetry.',
-  },
-];
 
 export const INITIAL_USERS: User[] = [
   {
@@ -26,9 +8,12 @@ export const INITIAL_USERS: User[] = [
     email: 'markus.weber@tum-create.edu.sg',
     institutionalId: 'TUM-2041',
     role: 'project_lead',
-    teamIds: ['team-1'],
     title: 'Principal Investigator — Battery Systems',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    bio: 'Leading battery chemistry degradation research, thermal management models, and fast-charging grid interconnects with 12+ years in electrochemistry.',
+    skills: ['Lithium-Ion Degradation', 'Thermal Modeling', 'COMSOL Multiphysics', 'Battery Management Systems (BMS)', 'State of Health (SOH)'],
+    department: 'Electromobility & Energy Systems',
+    location: 'CREATE Tower, Level 10, Lab B-04',
   },
   {
     id: 'user-2',
@@ -36,19 +21,25 @@ export const INITIAL_USERS: User[] = [
     email: 'alice.chen@tum-create.edu.sg',
     institutionalId: 'TUM-5120',
     role: 'researcher',
-    teamIds: ['team-1', 'team-3'],
     title: 'Research Fellow — Thermal Modeling',
     avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
+    bio: 'Specializing in finite element analysis, computational fluid dynamics for micro-channel battery cooling, and embedded temperature sensor arrays.',
+    skills: ['FEA / CFD Simulation', 'PyTorch Physics-Informed ML', 'ANSYS Fluent', 'Thermal Imaging', 'Embedded C/C++'],
+    department: 'Electromobility & Energy Systems',
+    location: 'CREATE Tower, Level 10, Desk 10-14',
   },
   {
     id: 'user-3',
     name: 'Dr. Priyanshu Sharma',
     email: 'priyanshu.sharma@tum-create.edu.sg',
     institutionalId: 'TUM-1088',
-    role: 'team_lead',
-    teamIds: ['team-2'],
-    title: 'Team Lead — Fleet AI',
+    role: 'project_lead',
+    title: 'Principal Investigator — Fleet AI & Autonomous Systems',
     avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    bio: 'Directing autonomous fleet dispatch algorithms, multi-agent reinforcement learning for traffic coordination, and urban transit simulation.',
+    skills: ['Fleet Dispatch Optimization', 'Multi-Agent Reinforcement Learning', 'SUMO Simulation', 'Autonomous Vehicles', 'Python/Rust'],
+    department: 'Autonomous Mobility & Fleet AI',
+    location: 'CREATE Tower, Level 11, Office 11-02',
   },
   {
     id: 'user-4',
@@ -56,9 +47,12 @@ export const INITIAL_USERS: User[] = [
     email: 'benjamin.koh@tum-create.edu.sg',
     institutionalId: 'TUM-8832',
     role: 'researcher',
-    teamIds: ['team-2'],
     title: 'Robotics Software Engineer',
     avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+    bio: 'Working on LiDAR point cloud registration, Kalman filter trajectory tracking, and ROS2 micro-service architecture for robotic shuttles.',
+    skills: ['ROS 2 Humble', 'PointNet / 3D Vision', 'C++ 20', 'LiDAR SLAM', 'Cartographer'],
+    department: 'Autonomous Mobility & Fleet AI',
+    location: 'CREATE Tower, Level 11, Robotics Bay',
   },
   {
     id: 'user-5',
@@ -66,9 +60,25 @@ export const INITIAL_USERS: User[] = [
     email: 'elena.rostova@tum-create.edu.sg',
     institutionalId: 'TUM-3391',
     role: 'researcher',
-    teamIds: ['team-3'],
     title: 'FPGA Firmware Specialist',
     avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+    bio: 'Designing custom bitstreams, systolic array matrix multipliers, and high-throughput PCIe interfaces for edge neural network acceleration.',
+    skills: ['SystemVerilog / VHDL', 'Xilinx Vivado / Vitis', 'AXI-Stream Bus', 'FPGA Timing Closure', 'Fixed-Point Quantization'],
+    department: 'Hardware & Edge Computing',
+    location: 'CREATE Tower, Level 10, Hardware Lab A',
+  },
+  {
+    id: 'user-6',
+    name: 'Prof. Dr. Sarah Lim',
+    email: 'sarah.lim@tum-create.edu.sg',
+    institutionalId: 'TUM-0001',
+    role: 'admin',
+    title: 'Director of Research Operations & Systems Admin',
+    avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
+    bio: 'Overseeing TUMCREATE research strategy, cross-institutional collaborations with TUM, NTU, and NUS, and institutional data governance.',
+    skills: ['Research Portfolio Management', 'Governance & Compliance', 'Grant Allocation', 'Strategic Partnerships', 'Systems Administration'],
+    department: 'Executive Management & Research Operations',
+    location: 'CREATE Tower, Level 11, Executive Suite 11-01',
   },
 ];
 
@@ -77,7 +87,6 @@ export const INITIAL_PROJECTS: Project[] = [
     id: 'proj-1',
     name: 'Next-Gen Battery Degradation Modeling',
     description: 'Physics-informed machine learning models to forecast lithium-ion battery state-of-health under tropical ambient temperatures.',
-    teamId: 'team-1',
     leadId: 'user-1',
     memberIds: ['user-1', 'user-2', 'user-5'],
     status: 'on_track',
@@ -88,7 +97,6 @@ export const INITIAL_PROJECTS: Project[] = [
     id: 'proj-2',
     name: 'Autonomous Shuttle Fleet Dispatch AI',
     description: 'Dynamic real-time routing and demand-responsive dispatch algorithms for autonomous electric micro-shuttles.',
-    teamId: 'team-2',
     leadId: 'user-3',
     memberIds: ['user-3', 'user-4'],
     status: 'at_risk',
@@ -99,7 +107,6 @@ export const INITIAL_PROJECTS: Project[] = [
     id: 'proj-3',
     name: 'Real-Time Edge Perception Accelerator',
     description: 'Custom FPGA-based hardware accelerator board for ultra-low-latency point cloud LiDAR processing on edge compute nodes.',
-    teamId: 'team-3',
     leadId: 'user-5',
     memberIds: ['user-5', 'user-2', 'user-4'],
     status: 'blocked',
@@ -110,7 +117,6 @@ export const INITIAL_PROJECTS: Project[] = [
     id: 'proj-4',
     name: 'High-Power Pantograph Fast Charging Rig',
     description: 'High-amperage robotic charging interface prototype for urban heavy-duty electric logistics vehicles.',
-    teamId: 'team-1',
     leadId: 'user-1',
     memberIds: ['user-1', 'user-2'],
     status: 'on_track',
@@ -201,6 +207,16 @@ export const INITIAL_UPDATES: Update[] = [
     links: [
       { title: 'Thermal Test Summary Sheet', url: 'https://nas.internal.tum-create/battery/run_45c_0500.xlsx' }
     ],
+    signals: [
+      {
+        id: 'sig-1',
+        updateId: 'upd-1',
+        userId: 'user-1',
+        type: 'kudos',
+        note: 'Excellent result. Exceeds the grant milestone benchmark.',
+        createdAt: '2026-08-25T17:00:00.000Z'
+      }
+    ],
     createdAt: '2026-08-25T16:30:00.000Z',
     updatedAt: '2026-08-25T16:30:00.000Z',
   },
@@ -210,8 +226,18 @@ export const INITIAL_UPDATES: Update[] = [
     projectId: 'proj-3',
     text: 'BLOCKED: Encountering timing violations on the PCIe Gen4 PHY core at 250 MHz during place-and-route. Need to consult hardware vendor or restructure the pipeline registers before synthesis will pass.',
     updateType: 'blocked',
-    visibility: 'team',
+    visibility: 'project',
     tags: ['fpga', 'hardware', 'blocker', 'pcie'],
+    signals: [
+      {
+        id: 'sig-2',
+        updateId: 'upd-2',
+        userId: 'user-4',
+        type: 'offer_help',
+        note: 'I have the Xilinx license patch & timing closure constraints script. Let us sync at Level 11 lab!',
+        createdAt: '2026-08-26T09:00:00.000Z'
+      }
+    ],
     createdAt: '2026-08-26T08:45:00.000Z',
     updatedAt: '2026-08-26T08:45:00.000Z',
   },
@@ -445,6 +471,63 @@ export const INITIAL_DOCUMENTS: DocumentFile[] = [
     tags: ['safety', 'protocols', 'guidelines'],
     description: 'Standard operating procedure for Class 4 LiDAR testing and high-voltage battery test benches.',
     createdAt: '2026-08-02T11:00:00.000Z',
+  },
+];
+
+export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
+  {
+    id: 'log-1',
+    actorId: 'user-1',
+    action: 'Created Milestone "Cell Level Degradation Curves"',
+    targetType: 'milestone',
+    targetId: 'ms-1',
+    timestamp: '2026-08-20T08:30:00.000Z',
+    details: 'Set target date to 2026-08-30 for Project Next-Gen Battery Degradation Modeling.',
+  },
+  {
+    id: 'log-2',
+    actorId: 'user-2',
+    action: 'Uploaded Document "Battery_Degradation_Lab_Test_Report_Aug2026.pdf"',
+    targetType: 'document',
+    targetId: 'doc-1',
+    timestamp: '2026-08-25T16:35:00.000Z',
+    details: 'Uploaded 2.4 MB PDF file into Research Papers & Reports folder.',
+  },
+  {
+    id: 'log-3',
+    actorId: 'user-3',
+    action: 'Updated Project Status to "At Risk"',
+    targetType: 'project',
+    targetId: 'proj-2',
+    timestamp: '2026-08-26T08:15:00.000Z',
+    details: 'Flagged fleet simulation memory leaks under multi-threaded congestion load.',
+  },
+  {
+    id: 'log-4',
+    actorId: 'user-6',
+    action: 'Assigned User Role "project_lead" to Dr. Markus Weber',
+    targetType: 'permission',
+    targetId: 'user-1',
+    timestamp: '2026-08-01T09:00:00.000Z',
+    details: 'Granted project lead privileges for battery systems research initiative.',
+  },
+  {
+    id: 'log-5',
+    actorId: 'user-5',
+    action: 'Updated KPI "Inference Latency Target" to "7.4 ms"',
+    targetType: 'kpi',
+    targetId: 'kpi-3',
+    timestamp: '2026-08-26T10:45:00.000Z',
+    details: 'Status changed from at_risk to on_track following systolic array pipelining.',
+  },
+  {
+    id: 'log-6',
+    actorId: 'user-4',
+    action: 'Published Activity Update with Type "blocked"',
+    targetType: 'update',
+    targetId: 'upd-4',
+    timestamp: '2026-08-26T10:05:00.000Z',
+    details: 'Flagged memory leak blocker on SUMO micro-simulation bridge.',
   },
 ];
 

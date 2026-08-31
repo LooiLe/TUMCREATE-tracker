@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 export default function SearchPage() {
-  const { visibleUpdates, projects, users, teams, projectsMap, usersMap } = useStore();
+  const { visibleUpdates, projects, users, projectsMap, usersMap } = useStore();
 
   const [query, setQuery] = useState('');
   const [selectedProject, setSelectedProject] = useState('all');
@@ -114,6 +114,27 @@ export default function SearchPage() {
             placeholder="Search by keywords, hypotheses, battery chemistry, algorithms, authors..."
             className="w-full pl-9 pr-4 py-2.5 text-xs bg-zinc-50 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
           />
+        </div>
+
+        {/* Quick Tag Suggestion Chips (PRD Section 13) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider whitespace-nowrap mr-1">
+            Trending Topics:
+          </span>
+          {['#battery', '#thermal', '#fpga', '#hardware', '#dispatch', '#simulation', '#lab-results', '#blocker'].map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setQuery(query === tag.replace('#', '') ? '' : tag.replace('#', ''))}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+                query.toLowerCase() === tag.replace('#', '').toLowerCase()
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-2xs font-semibold'
+                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200'
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">

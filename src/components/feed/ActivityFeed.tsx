@@ -21,7 +21,6 @@ export function ActivityFeed({ fixedProjectId, showFilters = true }: ActivityFee
     selectedAuthorId: 'all',
     selectedUpdateType: 'all',
     visibilityFilter: 'all',
-    selectedTeamId: 'all',
   });
 
   const handleResetFilters = () => {
@@ -31,7 +30,6 @@ export function ActivityFeed({ fixedProjectId, showFilters = true }: ActivityFee
       selectedAuthorId: 'all',
       selectedUpdateType: 'all',
       visibilityFilter: 'all',
-      selectedTeamId: 'all',
     });
   };
 
@@ -56,13 +54,6 @@ export function ActivityFeed({ fixedProjectId, showFilters = true }: ActivityFee
       // Filter by Update Type
       if (filters.selectedUpdateType !== 'all' && upd.updateType !== filters.selectedUpdateType) {
         return false;
-      }
-
-      // Filter by Team
-      if (filters.selectedTeamId !== 'all') {
-        if (!upd.projectId) return false;
-        const project = projectsMap.get(upd.projectId);
-        if (project?.teamId !== filters.selectedTeamId) return false;
       }
 
       // Search Query (Text, Tags, Author name)

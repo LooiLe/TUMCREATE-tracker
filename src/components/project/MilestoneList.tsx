@@ -1,9 +1,8 @@
-'use client';
-
 import React, { useState } from 'react';
 import { Milestone, MilestoneStatus, Project } from '@/types';
 import { useStore } from '@/lib/store';
 import { isProjectLead } from '@/lib/permissions';
+import { MilestoneTimeline } from './MilestoneTimeline';
 import { 
   CheckCircle2, 
   Clock, 
@@ -12,7 +11,9 @@ import {
   Calendar, 
   ChevronRight,
   Flag,
-  X
+  X,
+  List,
+  Milestone as MilestoneIcon
 } from 'lucide-react';
 
 interface MilestoneListProps {
@@ -25,6 +26,7 @@ export function MilestoneList({ project, milestones }: MilestoneListProps) {
   const isLead = isProjectLead(currentUser, project);
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'roadmap'>('list');
   const [newTitle, setNewTitle] = useState('');
   const [newDate, setNewDate] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -88,8 +90,8 @@ export function MilestoneList({ project, milestones }: MilestoneListProps) {
 
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 shadow-xs space-y-4">
-      {/* Header & Add Button */}
-      <div className="flex items-center justify-between">
+      {/* Header, View Toggle & Add Button */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
             <Flag className="w-4 h-4 text-blue-600 dark:text-blue-400" />
@@ -100,32 +102,66 @@ export function MilestoneList({ project, milestones }: MilestoneListProps) {
           </p>
         </div>
 
-        {isLead && (
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Milestone</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {/* View Mode Toggle */}
+          <div className="flex items-center p-0.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg border border-zinc-200/80 dark:border-zinc-700/80 text-xs">
+            <button
+              onClick={() => setViewMode('list')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 shadow-2xs'
+                  : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>List</span>
+            </button>
+            <button
+              onClick={() => setViewMode('roadmap')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                viewMode === 'roadmap'
+                  ? 'bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 shadow-2xs'
+                  : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+              }`}
+            >
+              <MilestoneIcon className="w-3.5 h-3.5" />
+              <span>Roadmap</span>
+            </button>
+          </div>
+
+          {isLead && (
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Milestone</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Progress Bar */}
-      {milestones.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="w-full h-2 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-          <div className="flex justify-between text-[11px] text-zinc-400">
-            <span>Overall Milestone Progress</span>
-            <span className="font-semibold text-zinc-700 dark:text-zinc-300">{progressPercent}%</span>
-          </div>
+      {viewMode === 'roadmap' ? (
+        <div className="pt-2">
+          <MilestoneTimeline projectId={project.id} milestones={milestones} compact={false} />
         </div>
-      )}
+      ) : (
+        <>
+          {/* Progress Bar */}
+          {milestones.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="w-full h-2 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-500"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[11px] text-zinc-400">
+                <span>Overall Milestone Progress</span>
+                <span className="font-semibold text-zinc-700 dark:text-zinc-300">{progressPercent}%</span>
+              </div>
+            </div>
+          )}
 
       {/* Milestone List */}
       {sortedMilestones.length > 0 ? (
@@ -183,6 +219,8 @@ export function MilestoneList({ project, milestones }: MilestoneListProps) {
         <div className="py-6 text-center text-xs text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
           No milestones defined yet.
         </div>
+      )}
+        </>
       )}
 
       {/* Add Milestone Modal */}

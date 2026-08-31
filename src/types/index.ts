@@ -1,4 +1,4 @@
-export type UserRole = 'researcher' | 'project_lead' | 'team_lead' | 'admin';
+export type UserRole = 'researcher' | 'project_lead' | 'admin';
 
 export type UpdateType = 
   | 'working_on' 
@@ -11,7 +11,6 @@ export type UpdateType =
 export type VisibilityLevel = 
   | 'private_draft' 
   | 'project' 
-  | 'team' 
   | 'restricted' 
   | 'organisation';
 
@@ -36,21 +35,17 @@ export interface User {
   institutionalId: string;
   avatarUrl?: string;
   role: UserRole;
-  teamIds: string[];
   title?: string;
-}
-
-export interface Team {
-  id: string;
-  name: string;
-  description: string;
+  bio?: string;
+  skills?: string[];
+  department?: string;
+  location?: string;
 }
 
 export interface Project {
   id: string;
   name: string;
   description: string;
-  teamId?: string | null; // Nullable for cross-team initiatives
   leadId: string;
   memberIds: string[];
   status: ProjectStatus;
@@ -72,6 +67,17 @@ export interface UpdateLink {
   url: string;
 }
 
+export type CollaborationSignalType = 'offer_help' | 'relevant_context' | 'milestone_linked' | 'kudos';
+
+export interface CollaborationSignal {
+  id: string;
+  updateId: string;
+  userId: string;
+  type: CollaborationSignalType;
+  note?: string;
+  createdAt: string;
+}
+
 export interface Update {
   id: string;
   authorId: string;
@@ -82,6 +88,7 @@ export interface Update {
   restrictedUserIds?: string[];
   tags: string[];
   links?: UpdateLink[];
+  signals?: CollaborationSignal[];
   createdAt: string;
   updatedAt: string;
 }
@@ -90,7 +97,7 @@ export interface AuditLogEntry {
   id: string;
   actorId: string;
   action: string;
-  targetType: 'update' | 'project' | 'milestone' | 'user' | 'permission';
+  targetType: 'update' | 'project' | 'milestone' | 'user' | 'permission' | 'document' | 'kpi';
   targetId: string;
   timestamp: string;
   details?: string;
@@ -139,6 +146,19 @@ export interface FilterState {
   selectedAuthorId: string | 'all';
   selectedUpdateType: UpdateType | 'all';
   visibilityFilter: VisibilityLevel | 'all';
-  selectedTeamId: string | 'all';
 }
+
+export type NotificationType = 'blocker' | 'milestone_due' | 'project_update' | 'collaboration_signal' | 'system';
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  link?: string;
+  read: boolean;
+  createdAt: string;
+}
+
 

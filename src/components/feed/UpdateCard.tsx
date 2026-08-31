@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Update, User, Project } from '@/types';
+import Image from 'next/image';
+import { Update, User, Project, CollaborationSignalType } from '@/types';
 import { useStore } from '@/lib/store';
 import { getVisibilityLabel } from '@/lib/permissions';
 import { 
@@ -19,7 +20,12 @@ import {
   Globe,
   Shield,
   Trash2,
-  Clock
+  Clock,
+  Handshake,
+  Sparkles,
+  Send,
+  X,
+  MessageSquare
 } from 'lucide-react';
 
 interface UpdateCardProps {
@@ -27,7 +33,17 @@ interface UpdateCardProps {
 }
 
 export function UpdateCard({ update }: UpdateCardProps) {
-  const { currentUser, usersMap, projectsMap, deleteUpdate } = useStore();
+  const { 
+    currentUser, 
+    usersMap, 
+    projectsMap, 
+    deleteUpdate, 
+    addCollaborationSignal, 
+    removeCollaborationSignal 
+  } = useStore();
+
+  const [showSignalModal, setShowSignalModal] = useState<CollaborationSignalType | null>(null);
+  const [signalNote, setSignalNote] = useState('');
 
   const author = usersMap.get(update.authorId);
   const project = update.projectId ? projectsMap.get(update.projectId) : null;
@@ -96,8 +112,6 @@ export function UpdateCard({ update }: UpdateCardProps) {
         return Lock;
       case 'project':
         return Users;
-      case 'team':
-        return Building2;
       case 'restricted':
         return Shield;
       case 'organisation':
@@ -237,6 +251,178 @@ export function UpdateCard({ update }: UpdateCardProps) {
               #{tag}
             </span>
           ))}
+        </div>
+      )}
+
+      {/* Active Peer Collaboration Signals (PRD Section 5.1 & Section 22/23) */}
+      {update.signals && update.signals.length > 0 && (
+        <div className="mt-3.5 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2">
+          <div className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 tracking-wider">
+            Peer Collaboration & Assistance Signals
+          </div>
+          <div className="space-y-1.5">
+            {update.signals.map((sig) => {
+              const sigUser = usersMap.get(sig.userId);
+              const isMe = sig.userId === currentUser.id;
+              const isHelp = sig.type === 'offer_help';
+              const isContext = sig.type === 'relevant_context';
+              const isKudos = sig.type === 'kudos';
+
+              return (
+                <div
+                  key={sig.id}
+                  className={`p-2 rounded-xl text-xs flex items-start justify-between gap-2.5 transition-colors ${
+                    isHelp
+                      ? 'bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-900/40 text-purple-950 dark:text-purple-200'
+                      : isContext
+                      ? 'bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/40 text-amber-950 dark:text-amber-200'
+                      : 'bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/40 text-emerald-950 dark:text-emerald-200'
+                  }`}
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <span className="text-base leading-none mt-0.5 flex-shrink-0">
+                      {isHelp ? '🤝' : isContext ? '💡' : '👏'}
+                    </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-[11px] truncate">
+                          {sigUser?.name || 'Researcher'}
+                        </span>
+                        <span className="text-[10px] opacity-75">
+                          {isHelp ? 'offered assistance' : isContext ? 'shared context' : 'acknowledged'}
+                        </span>
+                        {isMe && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-black/10 dark:bg-white/10 font-semibold">
+                            You
+                          </span>
+                        )}
+                      </div>
+                      {sig.note && (
+                        <p className="text-[11px] opacity-90 leading-relaxed break-words font-medium">
+                          &ldquo;{sig.note}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {isMe && (
+                    <button
+                      onClick={() => removeCollaborationSignal(update.id, sig.id)}
+                      title="Remove your signal"
+                      className="p-1 text-zinc-400 hover:text-rose-600 rounded transition-colors flex-shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Collaboration Action Bar */}
+      <div className="mt-3.5 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap text-xs">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Offer Help Button */}
+          <button
+            onClick={() => {
+              setSignalNote('');
+              setShowSignalModal('offer_help');
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-900/50 transition-colors cursor-pointer"
+          >
+            <Handshake className="w-3.5 h-3.5" />
+            <span>🤝 Offer Help</span>
+          </button>
+
+          {/* Share Context Button */}
+          <button
+            onClick={() => {
+              setSignalNote('');
+              setShowSignalModal('relevant_context');
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-900/50 transition-colors cursor-pointer"
+          >
+            <Lightbulb className="w-3.5 h-3.5" />
+            <span>💡 Add Context</span>
+          </button>
+
+          {/* Kudos / Great Outcome Button */}
+          <button
+            onClick={() => {
+              addCollaborationSignal(update.id, 'kudos');
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900/50 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>👏 Great Progress</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Collaboration Signal Note Modal */}
+      {showSignalModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-2xs" onClick={() => setShowSignalModal(null)} />
+          <div className="relative bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl max-w-md w-full z-10 space-y-4 animate-in fade-in zoom-in-95 duration-100">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">
+                  {showSignalModal === 'offer_help' ? '🤝' : '💡'}
+                </span>
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  {showSignalModal === 'offer_help' ? 'Offer Assistance to Colleague' : 'Share Related Context / Resource'}
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowSignalModal(null)}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-500">
+              {showSignalModal === 'offer_help'
+                ? `Let ${author?.name || 'author'} know how you can assist on this blocker or work stream.`
+                : `Share relevant papers, previous lab notes, or code links for this update.`}
+            </p>
+
+            <textarea
+              rows={3}
+              autoFocus
+              value={signalNote}
+              onChange={(e) => setSignalNote(e.target.value)}
+              placeholder={
+                showSignalModal === 'offer_help'
+                  ? 'e.g. I have experience with this issue on the test bench. Let us sync at Level 10 lab.'
+                  : 'e.g. Related to the 2025 IEEE paper dataset on fast-charging degradation.'
+              }
+              className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowSignalModal(null)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  addCollaborationSignal(update.id, showSignalModal, signalNote);
+                  setShowSignalModal(null);
+                }}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Submit Signal</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </article>

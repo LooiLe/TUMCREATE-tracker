@@ -22,7 +22,7 @@ interface FeedFiltersProps {
 }
 
 export function FeedFilters({ filters, onFilterChange, onReset }: FeedFiltersProps) {
-  const { projects, users, teams } = useStore();
+  const { projects, users, currentUser } = useStore();
 
   const updateTypeOptions: { type: UpdateType; label: string; icon: any }[] = [
     { type: 'working_on', label: 'Working on', icon: FileText },
@@ -37,11 +37,70 @@ export function FeedFilters({ filters, onFilterChange, onReset }: FeedFiltersPro
     filters.searchQuery.trim() !== '' ||
     filters.selectedProjectId !== 'all' ||
     filters.selectedAuthorId !== 'all' ||
-    filters.selectedTeamId !== 'all' ||
     filters.selectedUpdateType !== 'all';
 
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-xs space-y-3.5">
+      {/* Smart Filter Presets Bar (PRD Section 22) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+        <span className="text-[11px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider whitespace-nowrap mr-1">
+          Quick Views:
+        </span>
+
+        <button
+          type="button"
+          onClick={() => onFilterChange({ ...filters, selectedUpdateType: 'blocked' })}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+            filters.selectedUpdateType === 'blocked'
+              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+              : 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 hover:bg-rose-100'
+          }`}
+        >
+          <span>🚨 Active Blockers</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onFilterChange({ ...filters, selectedUpdateType: 'completed' })}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+            filters.selectedUpdateType === 'completed'
+              ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+              : 'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/60 hover:bg-emerald-100'
+          }`}
+        >
+          <span>🏆 Completed Deliverables</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onFilterChange({ ...filters, selectedUpdateType: 'decision' })}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+            filters.selectedUpdateType === 'decision'
+              ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+              : 'bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60 hover:bg-amber-100'
+          }`}
+        >
+          <span>💡 Decisions & Architecture</span>
+        </button>
+
+        {projects.some(p => p.memberIds.includes(currentUser.id) || p.leadId === currentUser.id) && (
+          <button
+            type="button"
+            onClick={() => {
+              const myProj = projects.find(p => p.memberIds.includes(currentUser.id) || p.leadId === currentUser.id);
+              if (myProj) onFilterChange({ ...filters, selectedProjectId: myProj.id });
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+              filters.selectedProjectId !== 'all' && projects.some(p => p.id === filters.selectedProjectId && (p.memberIds.includes(currentUser.id) || p.leadId === currentUser.id))
+                ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                : 'bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900/60 hover:bg-blue-100'
+            }`}
+          >
+            <span>🔬 My Projects</span>
+          </button>
+        )}
+      </div>
+
       {/* Top row: Search input */}
       <div className="relative w-full">
         <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -55,15 +114,15 @@ export function FeedFilters({ filters, onFilterChange, onReset }: FeedFiltersPro
         {filters.searchQuery && (
           <button
             onClick={() => onFilterChange({ ...filters, searchQuery: '' })}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {/* Second row: Dropdown selectors for Project, Author, Team */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+      {/* Second row: Dropdown selectors for Project and Author */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
         {/* Project Selector */}
         <div>
           <select
@@ -71,7 +130,7 @@ export function FeedFilters({ filters, onFilterChange, onReset }: FeedFiltersPro
             onChange={(e) => onFilterChange({ ...filters, selectedProjectId: e.target.value })}
             className="w-full px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
           >
-            <option value="all">All Projects</option>
+            <option value="all">All Research Projects</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -91,22 +150,6 @@ export function FeedFilters({ filters, onFilterChange, onReset }: FeedFiltersPro
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Team Selector */}
-        <div>
-          <select
-            value={filters.selectedTeamId}
-            onChange={(e) => onFilterChange({ ...filters, selectedTeamId: e.target.value })}
-            className="w-full px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
-          >
-            <option value="all">All Research Teams</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
               </option>
             ))}
           </select>

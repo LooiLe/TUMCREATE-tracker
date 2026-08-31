@@ -27,7 +27,7 @@ interface QuickComposerProps {
 }
 
 export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickComposerProps) {
-  const { currentUser, projects, users, teamsMap, addUpdate } = useStore();
+  const { currentUser, projects, users, addUpdate } = useStore();
 
   const [text, setText] = useState('');
   const [updateType, setUpdateType] = useState<UpdateType>('working_on');
@@ -126,12 +126,6 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
           return `👥 Visible to members and leads of "${selectedProject.name}".`;
         }
         return '👥 Visible to members of the selected project.';
-      case 'team':
-        if (selectedProject && selectedProject.teamId) {
-          const team = teamsMap.get(selectedProject.teamId);
-          return `🏢 Visible to members of "${team?.name || 'Assigned Team'}".`;
-        }
-        return '🏢 Visible to team members.';
       case 'restricted':
         if (restrictedUserIds.length === 0) {
           return '⚠️ Visible only to you until you select recipients below.';
@@ -257,7 +251,6 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
               className="w-full px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:border-blue-500"
             >
               {projectId && <option value="project">Project Members Only</option>}
-              {projectId && selectedProject?.teamId && <option value="team">Team Members</option>}
               <option value="organisation">TUMCREATE Organisation (Public)</option>
               <option value="restricted">Restricted (Explicit Colleagues)</option>
               <option value="private_draft">Private Draft (Only Me)</option>
