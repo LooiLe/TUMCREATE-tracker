@@ -1,7 +1,20 @@
-// TUMCREATE Progress — Production Database Foundation & Store Adapter
-// Project-First Architecture (PRD v6.1 & ARCHITECTURE v2.0)
+// TUMCREATE Progress — Prisma Client Singleton & Store Adapter
+// Supports production Prisma Client with local fallback
 
+import { PrismaClient } from '@prisma/client';
 import { INITIAL_USERS, INITIAL_PROJECTS, INITIAL_MILESTONES, INITIAL_UPDATES } from './mock-data';
+
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined;
+};
+
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
+  });
+
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 
 export const dbFallback = {
   users: [...INITIAL_USERS],
@@ -11,11 +24,12 @@ export const dbFallback = {
 };
 
 /**
- * Returns a database client or structured fallback layer
+ * Returns the Prisma database client
  */
 export function getDb() {
   return {
-    isPrisma: false,
-    client: dbFallback,
+    isPrisma: true,
+    client: prisma,
+    fallback: dbFallback,
   };
 }

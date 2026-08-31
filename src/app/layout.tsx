@@ -5,6 +5,8 @@ import { StoreProvider } from '@/lib/store';
 import { Header } from '@/components/common/Header';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 
+import { DatabaseStatusBadge } from '@/components/DatabaseStatusBadge';
+
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
@@ -27,6 +29,7 @@ export default function RootLayout({
               {children}
             </main>
           </AuthGuard>
+          <DatabaseStatusBadge />
           <footer className="border-t border-zinc-200 py-6 text-center text-xs text-zinc-500 bg-white">
             <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2">
