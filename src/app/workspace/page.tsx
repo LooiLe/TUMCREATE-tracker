@@ -20,13 +20,17 @@ import {
   MapPin,
   Building2,
   Tag,
-  Check
+  Check,
+  KeyRound,
+  ShieldCheck
 } from 'lucide-react';
+import { SSOModal } from '@/components/auth/SSOModal';
 
 export default function WorkspacePage() {
   const { currentUser, projects, milestones, updates, updateUserProfile } = useStore();
 
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showSSOModal, setShowSSOModal] = useState(false);
   const [editTitle, setEditTitle] = useState(currentUser.title || '');
   const [editBio, setEditBio] = useState(currentUser.bio || '');
   const [editDept, setEditDept] = useState(currentUser.department || '');
@@ -116,8 +120,16 @@ export default function WorkspacePage() {
           </div>
         </div>
 
-        {/* Edit Profile Action & Non-surveillance notice */}
-        <div className="flex items-center gap-3 self-start sm:self-auto">
+        {/* Edit Profile Action & Institutional Sign In */}
+        <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+          <button
+            onClick={() => setShowSSOModal(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>Switch / Verify Email</span>
+          </button>
+
           <button
             onClick={handleOpenEdit}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
@@ -125,14 +137,6 @@ export default function WorkspacePage() {
             <Edit className="w-3.5 h-3.5" />
             <span>Edit Profile</span>
           </button>
-
-          {/* Non-surveillance notice banner (PRD Section 7.2 & 9.4) */}
-          <div className="hidden md:flex p-2.5 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200/80 dark:border-zinc-700/80 text-[11px] text-zinc-500 dark:text-zinc-400 max-w-xs items-start gap-2">
-            <Info className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
-            <span>
-              Personal workspace. Updates here inform collaborators with zero productivity scoring.
-            </span>
-          </div>
         </div>
       </div>
 
@@ -346,6 +350,9 @@ export default function WorkspacePage() {
         </div>
 
       </div>
+
+      {/* Institutional SSO Modal */}
+      <SSOModal isOpen={showSSOModal} onClose={() => setShowSSOModal(false)} />
     </div>
   );
 }

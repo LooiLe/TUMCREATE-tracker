@@ -7,6 +7,7 @@ export const INITIAL_USERS: User[] = [
     name: 'Dr. Markus Weber',
     email: 'markus.weber@tum-create.edu.sg',
     institutionalId: 'TUM-2041',
+    password: 'password123',
     role: 'project_lead',
     title: 'Principal Investigator — Battery Systems',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
@@ -20,6 +21,7 @@ export const INITIAL_USERS: User[] = [
     name: 'Alice Chen',
     email: 'alice.chen@tum-create.edu.sg',
     institutionalId: 'TUM-5120',
+    password: 'password123',
     role: 'researcher',
     title: 'Research Fellow — Thermal Modeling',
     avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
@@ -33,6 +35,7 @@ export const INITIAL_USERS: User[] = [
     name: 'Dr. Priyanshu Sharma',
     email: 'priyanshu.sharma@tum-create.edu.sg',
     institutionalId: 'TUM-1088',
+    password: 'password123',
     role: 'project_lead',
     title: 'Principal Investigator — Fleet AI & Autonomous Systems',
     avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
@@ -46,6 +49,7 @@ export const INITIAL_USERS: User[] = [
     name: 'Benjamin Koh',
     email: 'benjamin.koh@tum-create.edu.sg',
     institutionalId: 'TUM-8832',
+    password: 'password123',
     role: 'researcher',
     title: 'Robotics Software Engineer',
     avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
@@ -59,6 +63,7 @@ export const INITIAL_USERS: User[] = [
     name: 'Elena Rostova',
     email: 'elena.rostova@tum-create.edu.sg',
     institutionalId: 'TUM-3391',
+    password: 'password123',
     role: 'researcher',
     title: 'FPGA Firmware Specialist',
     avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
@@ -72,6 +77,7 @@ export const INITIAL_USERS: User[] = [
     name: 'Prof. Dr. Sarah Lim',
     email: 'sarah.lim@tum-create.edu.sg',
     institutionalId: 'TUM-0001',
+    password: 'password123',
     role: 'admin',
     title: 'Director of Research Operations & Systems Admin',
     avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
@@ -200,13 +206,14 @@ export const INITIAL_UPDATES: Update[] = [
     id: 'upd-1',
     authorId: 'user-2', // Alice
     projectId: 'proj-1',
-    text: 'Completed 500-hour thermal degradation run at 45°C. The capacity retention is 94.2%, which is 2.1% higher than anticipated by the Arrhenius baseline. Uploaded raw CSV log files to the lab NAS.',
+    text: 'Completed 500-hour thermal degradation run at 45°C. The capacity retention is 94.2%, which is 2.1% higher than anticipated by the Arrhenius baseline. Attached the official research degradation report.',
     updateType: 'completed',
     visibility: 'project',
     tags: ['battery', 'thermal', 'lab-results'],
     links: [
       { title: 'Thermal Test Summary Sheet', url: 'https://nas.internal.tum-create/battery/run_45c_0500.xlsx' }
     ],
+    documentIds: ['doc-1'],
     signals: [
       {
         id: 'sig-1',
@@ -228,6 +235,7 @@ export const INITIAL_UPDATES: Update[] = [
     updateType: 'blocked',
     visibility: 'project',
     tags: ['fpga', 'hardware', 'blocker', 'pcie'],
+    documentIds: ['doc-4'],
     signals: [
       {
         id: 'sig-2',
@@ -242,6 +250,22 @@ export const INITIAL_UPDATES: Update[] = [
     updatedAt: '2026-08-26T08:45:00.000Z',
   },
   {
+    id: 'upd-8',
+    authorId: 'user-4', // Benjamin
+    projectId: 'proj-2',
+    text: 'BLOCKED: High memory consumption in the multi-agent microscopic traffic simulator when running full-island Singapore mesh with > 50,000 agents simultaneously.',
+    updateType: 'blocked',
+    visibility: 'project',
+    tags: ['simulator', 'memory', 'performance'],
+    isResolved: true,
+    resolvedAt: '2026-08-27T10:00:00.000Z',
+    resolvedBy: 'user-3', // Priyanshu
+    resolutionNote: 'Refactored vehicle state representations into flat TypedArrays and added spatial quadtree bounding boxes. Simulation now runs with 85k agents at 4.2x real-time.',
+    signals: [],
+    createdAt: '2026-08-26T14:00:00.000Z',
+    updatedAt: '2026-08-27T10:00:00.000Z',
+  },
+  {
     id: 'upd-3',
     authorId: 'user-4', // Benjamin
     projectId: 'proj-2',
@@ -249,6 +273,7 @@ export const INITIAL_UPDATES: Update[] = [
     updateType: 'working_on',
     visibility: 'project',
     tags: ['dispatch', 'algorithm', 'simulation'],
+    documentIds: ['doc-3'],
     createdAt: '2026-08-26T09:15:00.000Z',
     updatedAt: '2026-08-26T09:15:00.000Z',
   },

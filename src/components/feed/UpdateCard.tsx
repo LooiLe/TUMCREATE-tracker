@@ -3,9 +3,10 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Update, User, Project, CollaborationSignalType } from '@/types';
+import { Update, User, Project, CollaborationSignalType, DocumentFile } from '@/types';
 import { useStore } from '@/lib/store';
 import { getVisibilityLabel } from '@/lib/permissions';
+import { DocumentPreviewModal } from '@/components/documents/DocumentPreviewModal';
 import { 
   AlertOctagon, 
   CheckCircle2, 
@@ -25,7 +26,14 @@ import {
   Sparkles,
   Send,
   X,
-  MessageSquare
+  MessageSquare,
+  FileCode,
+  FileSpreadsheet,
+  FileImage,
+  FileArchive,
+  File as FileGeneric,
+  Check,
+  Paperclip
 } from 'lucide-react';
 
 interface UpdateCardProps {
@@ -37,7 +45,9 @@ export function UpdateCard({ update }: UpdateCardProps) {
     currentUser, 
     usersMap, 
     projectsMap, 
+    documents,
     deleteUpdate, 
+    resolveBlocker,
     addCollaborationSignal, 
     removeCollaborationSignal 
   } = useStore();
@@ -45,9 +55,19 @@ export function UpdateCard({ update }: UpdateCardProps) {
   const [showSignalModal, setShowSignalModal] = useState<CollaborationSignalType | null>(null);
   const [signalNote, setSignalNote] = useState('');
 
+  // Blocker resolution modal state
+  const [showResolveModal, setShowResolveModal] = useState(false);
+  const [resolutionNote, setResolutionNote] = useState('');
+
+  // Document preview state
+  const [selectedPreviewDoc, setSelectedPreviewDoc] = useState<DocumentFile | null>(null);
+
   const author = usersMap.get(update.authorId);
   const project = update.projectId ? projectsMap.get(update.projectId) : null;
   const isAuthor = currentUser.id === update.authorId;
+  const isProjectLead = project ? project.leadId === currentUser.id : false;
+  const isAdmin = currentUser.role === 'admin';
+  const canResolveBlocker = isAuthor || isProjectLead || isAdmin;
 
   // Format relative & absolute date
   const formatTime = (dateStr: string) => {
@@ -65,7 +85,37 @@ export function UpdateCard({ update }: UpdateCardProps) {
     return date.toLocaleDateString('en-SG', { month: 'short', day: 'numeric' });
   };
 
+  const getDocIcon = (mimeType: string, fileName: string) => {
+    const ext = fileName.split('.').pop()?.toLowerCase() || '';
+    if (mimeType.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+      return <FileImage className="w-4 h-4 text-rose-500 flex-shrink-0" />;
+    }
+    if (mimeType.includes('pdf') || ext === 'pdf') {
+      return <FileText className="w-4 h-4 text-red-500 flex-shrink-0" />;
+    }
+    if (['csv', 'xlsx', 'xls', 'json'].includes(ext)) {
+      return <FileSpreadsheet className="w-4 h-4 text-emerald-500 flex-shrink-0" />;
+    }
+    if (['py', 'ts', 'tsx', 'js', 'cpp', 'c', 'vhd'].includes(ext)) {
+      return <FileCode className="w-4 h-4 text-blue-500 flex-shrink-0" />;
+    }
+    return <FileGeneric className="w-4 h-4 text-zinc-500 flex-shrink-0" />;
+  };
+
+  const formatSize = (bytes: number) => {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  };
+
   const getTypeBadge = (type: Update['updateType']) => {
+    if (type === 'blocked' && update.isResolved) {
+      return {
+        label: 'RESOLVED',
+        icon: CheckCircle2,
+        className: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-700 font-bold',
+      };
+    }
     switch (type) {
       case 'working_on':
         return {
@@ -123,25 +173,61 @@ export function UpdateCard({ update }: UpdateCardProps) {
   const TypeIcon = typeConfig.icon;
   const VisIcon = getVisibilityIcon(update.visibility);
   const isBlocked = update.updateType === 'blocked';
+  const isResolved = update.isResolved;
+  const resolver = update.resolvedBy ? usersMap.get(update.resolvedBy) : null;
+
+  // Lookup attached documents
+  const attachedDocs = (update.documentIds || [])
+    .map(docId => documents.find(d => d.id === docId))
+    .filter((d): d is DocumentFile => Boolean(d));
 
   return (
     <article
       className={`rounded-2xl border transition-all p-4 sm:p-5 bg-white dark:bg-zinc-900 ${
-        isBlocked
+        isBlocked && !isResolved
           ? 'border-rose-300 dark:border-rose-800 shadow-sm bg-rose-50/20 dark:bg-rose-950/10'
+          : isBlocked && isResolved
+          ? 'border-emerald-200 dark:border-emerald-900/60 shadow-xs bg-emerald-50/10 dark:bg-emerald-950/10'
           : 'border-zinc-200 dark:border-zinc-800 shadow-xs hover:border-zinc-300 dark:hover:border-zinc-700'
       }`}
     >
       {/* Blocker Alert Banner (PRD Section 16 Story 2: Non-color-only distinction) */}
-      {isBlocked && (
-        <div className="mb-3 px-3 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 flex items-center justify-between text-xs text-rose-800 dark:text-rose-200">
+      {isBlocked && !isResolved && (
+        <div className="mb-3 px-3 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 flex items-center justify-between gap-2 text-xs text-rose-800 dark:text-rose-200">
           <div className="flex items-center gap-1.5 font-bold tracking-wide uppercase">
             <AlertOctagon className="w-4 h-4 text-rose-600 flex-shrink-0" />
-            <span>Active Research Blocker Surfaced</span>
+            <span>Active Research Blocker</span>
           </div>
-          <span className="text-[11px] font-normal opacity-90 hidden sm:inline">
-            Assistance or coordination needed
-          </span>
+          {canResolveBlocker && (
+            <button
+              onClick={() => {
+                setResolutionNote('');
+                setShowResolveModal(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition-colors cursor-pointer flex-shrink-0"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Mark Resolved</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Resolved Blocker Banner */}
+      {isBlocked && isResolved && (
+        <div className="mb-3 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-emerald-900 dark:text-emerald-200">
+          <div className="flex items-center gap-1.5 font-bold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+            <span>Blocker Resolved</span>
+            <span className="font-normal text-zinc-500 dark:text-zinc-400">
+              by {resolver?.name || 'Colleague'}
+            </span>
+          </div>
+          {update.resolutionNote && (
+            <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300 italic">
+              &ldquo;{update.resolutionNote}&rdquo;
+            </span>
+          )}
         </div>
       )}
 
@@ -237,6 +323,41 @@ export function UpdateCard({ update }: UpdateCardProps) {
               <span>{link.title || link.url}</span>
             </a>
           ))}
+        </div>
+      )}
+
+      {/* Attached Research Documents (PRD Section 9.2 & Section 18.1) */}
+      {attachedDocs.length > 0 && (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 flex items-center gap-1">
+            <Paperclip className="w-3 h-3" />
+            <span>Attached Research Artifacts ({attachedDocs.length})</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {attachedDocs.map((doc) => (
+              <button
+                key={doc.id}
+                type="button"
+                onClick={() => setSelectedPreviewDoc(doc)}
+                className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 hover:bg-zinc-100/90 dark:bg-zinc-800/40 dark:hover:bg-zinc-800/80 transition-all text-left group cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {getDocIcon(doc.mimeType, doc.name)}
+                  <div className="min-w-0">
+                    <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate block group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                      {doc.name}
+                    </span>
+                    <span className="text-[10px] text-zinc-400">
+                      {formatSize(doc.size)}
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                  Preview &rarr;
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -377,7 +498,7 @@ export function UpdateCard({ update }: UpdateCardProps) {
               </div>
               <button
                 onClick={() => setShowSignalModal(null)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1"
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -406,7 +527,7 @@ export function UpdateCard({ update }: UpdateCardProps) {
               <button
                 type="button"
                 onClick={() => setShowSignalModal(null)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancel
               </button>
@@ -416,7 +537,7 @@ export function UpdateCard({ update }: UpdateCardProps) {
                   addCollaborationSignal(update.id, showSignalModal, signalNote);
                   setShowSignalModal(null);
                 }}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Submit Signal</span>
@@ -425,6 +546,87 @@ export function UpdateCard({ update }: UpdateCardProps) {
           </div>
         </div>
       )}
+
+      {/* Blocker Resolution Modal (PRD Section 16 Story 2 & Section 19.1) */}
+      {showResolveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-2xs" onClick={() => setShowResolveModal(false)} />
+          <div className="relative bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl max-w-md w-full z-10 space-y-4 animate-in fade-in zoom-in-95 duration-100">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    Resolve Research Blocker
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Mark this obstacle as addressed and record resolution context
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowResolveModal(false)}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl border border-zinc-200/60 dark:border-zinc-700/60 text-xs">
+              <span className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-0.5">
+                Blocker Summary:
+              </span>
+              <p className="text-zinc-600 dark:text-zinc-400 line-clamp-2 italic">
+                &ldquo;{update.text}&rdquo;
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                Resolution Summary / Solution Note
+              </label>
+              <textarea
+                rows={3}
+                autoFocus
+                value={resolutionNote}
+                onChange={(e) => setResolutionNote(e.target.value)}
+                placeholder="e.g. Swapped to secondary CAN transceiver bus B; driver patch merged into dev branch."
+                className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowResolveModal(false)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resolveBlocker(update.id, resolutionNote, currentUser.id);
+                  setShowResolveModal(false);
+                }}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Confirm Resolution</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Document Preview Modal */}
+      <DocumentPreviewModal
+        document={selectedPreviewDoc}
+        authorName={selectedPreviewDoc ? (usersMap.get(selectedPreviewDoc.uploadedBy)?.name || 'Researcher') : undefined}
+        onClose={() => setSelectedPreviewDoc(null)}
+      />
     </article>
   );
 }

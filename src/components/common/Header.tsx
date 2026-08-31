@@ -26,8 +26,11 @@ import {
   Flag,
   CheckCheck,
   Check,
-  Sparkles
+  Sparkles,
+  KeyRound,
+  LogOut
 } from 'lucide-react';
+import { SSOModal } from '@/components/auth/SSOModal';
 
 export function Header() {
   const pathname = usePathname();
@@ -35,6 +38,7 @@ export function Header() {
   const { 
     currentUser, 
     setCurrentUser, 
+    signOut,
     users, 
     resetToDefaults, 
     exportUpdatesCSV, 
@@ -49,6 +53,7 @@ export function Header() {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showSSOModal, setShowSSOModal] = useState(false);
   const [notifFilter, setNotifFilter] = useState<'all' | 'blocker' | 'milestone_due' | 'project_update' | 'collaboration_signal'>('all');
 
   const navItems = [
@@ -61,6 +66,8 @@ export function Header() {
     { label: 'Search', href: '/search', icon: Search },
     { label: 'Admin', href: '/admin', icon: ShieldCheck },
   ];
+
+  const isLoginPage = pathname === '/login';
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800 transition-colors">
@@ -91,54 +98,59 @@ export function Header() {
             </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden xl:flex items-center gap-1">
-              {navItems.map((item) => {
+            {!isLoginPage && (
+              <nav className="hidden xl:flex items-center gap-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        isActive
+                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60'
+                      }`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400'}`} />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
+
+          {/* Compact Nav for Tablet/Laptop */}
+          {!isLoginPage && (
+            <nav className="hidden md:flex xl:hidden items-center gap-1">
+              {navItems.slice(0, 5).map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                       isActive
                         ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60'
+                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400'
                     }`}
                   >
-                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-400'}`} />
-                    {item.label}
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
-          </div>
-
-          {/* Compact Nav for Tablet/Laptop */}
-          <nav className="hidden md:flex xl:hidden items-center gap-1">
-            {navItems.slice(0, 5).map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                      : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+          )}
 
           {/* Persona Switcher & Notification Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            
-            {/* Notification Bell & Popover Drawer */}
+          {!isLoginPage ? (
+            <div className="flex items-center gap-2 sm:gap-3">
+              
+              {/* Notification Bell & Popover Drawer */}
             <div className="relative">
               <button
                 onClick={() => setShowNotifications(!showNotifications)}
@@ -435,43 +447,87 @@ export function Header() {
                               </div>
                             </div>
                             {isSelected && (
-                              <span className="w-2 h-2 rounded-full bg-blue-600 flex-shrink-0" />
+                              <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
                             )}
                           </button>
                         );
                       })}
                     </div>
-                  </div>
-                </>
-              )}
-            </div>
 
-          </div>
+                      {/* Dropdown Footer: Sign Out */}
+                      <div className="p-2 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowPersonaMenu(false);
+                            signOut();
+                            router.push('/login');
+                          }}
+                          className="w-full py-1.5 px-3 rounded-lg text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Direct Login Quick Action Button */}
+              <button
+                onClick={() => router.push('/login')}
+                title="Institutional Email Verification"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-all cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span className="hidden xs:inline">Institutional Login</span>
+                <span className="xs:hidden">Login</span>
+              </button>
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-400 font-medium">
+              Institutional Access Gate
+            </div>
+          )}
 
         </div>
       </div>
       
       {/* Mobile Navigation Sub-bar */}
-      <div className="md:hidden border-t border-zinc-200 dark:border-zinc-800 px-2 py-1.5 flex items-center justify-around bg-zinc-50 dark:bg-zinc-900 overflow-x-auto">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center gap-1 py-1 px-2 rounded text-[10px] font-medium whitespace-nowrap ${
-                isActive
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-zinc-500 dark:text-zinc-400'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+      {!isLoginPage && (
+        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-800 px-2 py-1.5 flex items-center justify-around bg-zinc-50 dark:bg-zinc-900 overflow-x-auto">
+          <button
+            onClick={() => setShowSSOModal(true)}
+            className="flex flex-col items-center gap-1 py-1 px-2 rounded text-[10px] font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>Sign In</span>
+          </button>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center gap-1 py-1 px-2 rounded text-[10px] font-medium whitespace-nowrap ${
+                  isActive
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Institutional Email Code & Onboarding Modal */}
+      <SSOModal isOpen={showSSOModal} onClose={() => setShowSSOModal(false)} />
     </header>
   );
 }

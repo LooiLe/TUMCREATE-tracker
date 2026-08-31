@@ -28,8 +28,10 @@ import {
   Calendar,
   Lock,
   Eye,
-  Sliders
+  Sliders,
+  FileText
 } from 'lucide-react';
+import { ReportModal } from '@/components/reports/ReportModal';
 
 export default function AdminConsolePage() {
   const { 
@@ -57,6 +59,7 @@ export default function AdminConsolePage() {
 
   // New User Modal State
   const [showAddUserModal, setShowAddUserModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserInstId, setNewUserInstId] = useState('');
@@ -138,12 +141,20 @@ export default function AdminConsolePage() {
                     const adminUser = users.find(u => u.role === 'admin') || users[users.length - 1];
                     setCurrentUser(adminUser);
                   }}
-                  className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-2xs transition-colors ml-1"
+                  className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-2xs transition-colors ml-1 cursor-pointer"
                 >
                   Switch to Admin Persona
                 </button>
               </div>
             )}
+
+            <button
+              onClick={() => setShowReportModal(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Grant Deliverables Studio</span>
+            </button>
           </div>
         </div>
       </div>
@@ -607,6 +618,9 @@ export default function AdminConsolePage() {
           </div>
         </div>
       )}
+
+      {/* Grant Deliverables & Progress Report Studio Modal */}
+      <ReportModal isOpen={showReportModal} onClose={() => setShowReportModal(false)} />
 
     </div>
   );

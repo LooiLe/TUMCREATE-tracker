@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useStore } from '@/lib/store';
-import { UpdateType, VisibilityLevel } from '@/types';
+import { UpdateType, VisibilityLevel, DocumentFile } from '@/types';
 import { 
   Send, 
   Tag, 
@@ -18,7 +18,14 @@ import {
   HelpCircle,
   X,
   Plus,
-  Shield
+  Shield,
+  Paperclip,
+  UploadCloud,
+  FileCode,
+  FileSpreadsheet,
+  FileImage,
+  FileArchive,
+  File as FileGeneric
 } from 'lucide-react';
 
 interface QuickComposerProps {
@@ -27,7 +34,7 @@ interface QuickComposerProps {
 }
 
 export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickComposerProps) {
-  const { currentUser, projects, users, addUpdate } = useStore();
+  const { currentUser, projects, users, documents, uploadDocument, addUpdate } = useStore();
 
   const [text, setText] = useState('');
   const [updateType, setUpdateType] = useState<UpdateType>('working_on');
@@ -43,8 +50,13 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
   const [linkUrl, setLinkUrl] = useState('');
   const [links, setLinks] = useState<{ title?: string; url: string }[]>([]);
 
+  // Attached Document IDs state
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [showDocPicker, setShowDocPicker] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // When project changes, adjust default visibility if needed
   const handleProjectChange = (newProjId: string | null) => {
@@ -81,6 +93,31 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
     setLinks(links.filter((_, i) => i !== index));
   };
 
+  const handleRemoveDoc = (docId: string) => {
+    setSelectedDocIds(selectedDocIds.filter(id => id !== docId));
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : undefined;
+      const newDoc = uploadDocument({
+        name: file.name,
+        size: file.size,
+        mimeType: file.type || 'application/octet-stream',
+        dataUrl,
+        projectId: projectId || null,
+        description: `Attached to update by ${currentUser.name}`,
+      });
+      setSelectedDocIds(prev => [...prev, newDoc.id]);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!text.trim()) return;
@@ -96,12 +133,14 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
         restrictedUserIds: visibility === 'restricted' ? restrictedUserIds : undefined,
         tags,
         links,
+        documentIds: selectedDocIds,
       });
 
       // Reset form
       setText('');
       setTags([]);
       setLinks([]);
+      setSelectedDocIds([]);
       setUpdateType('working_on');
       setFeedbackMsg('Update published in feed!');
       setTimeout(() => setFeedbackMsg(''), 3000);
@@ -293,7 +332,33 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
           </div>
         )}
 
-        {/* Tags & Links Row */}
+        {/* Attached Documents Row */}
+        {selectedDocIds.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {selectedDocIds.map((id) => {
+              const doc = documents.find(d => d.id === id);
+              if (!doc) return null;
+              return (
+                <span
+                  key={id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs border border-indigo-200 dark:border-indigo-800"
+                >
+                  <Paperclip className="w-3 h-3" />
+                  <span className="font-medium truncate max-w-[160px]">{doc.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveDoc(id)}
+                    className="hover:text-rose-500 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Tags, Links & Attachments Row */}
         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
           {/* Active Tags */}
           {tags.map((tag) => (
@@ -352,13 +417,85 @@ export function QuickComposer({ defaultProjectId = null, onPostSuccess }: QuickC
             <button
               type="button"
               onClick={() => setShowLinks(true)}
-              className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 px-2 py-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 px-2 py-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <LinkIcon className="w-3 h-3" />
               <span>Attach link</span>
             </button>
           )}
+
+          {/* Attach File Button */}
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 px-2 py-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <Paperclip className="w-3 h-3" />
+            <span>Attach file</span>
+          </button>
+
+          {/* Select from Library Button */}
+          <button
+            type="button"
+            onClick={() => setShowDocPicker(!showDocPicker)}
+            className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 px-2 py-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <UploadCloud className="w-3 h-3" />
+            <span>Pick from Library</span>
+          </button>
         </div>
+
+        {/* Library Document Picker Drawer */}
+        {showDocPicker && (
+          <div className="p-3 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200 dark:border-zinc-700 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                Attach Existing Research Documents:
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowDocPicker(false)}
+                className="text-zinc-400 hover:text-zinc-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="max-h-40 overflow-y-auto space-y-1">
+              {documents.map((doc) => {
+                const isSelected = selectedDocIds.includes(doc.id);
+                return (
+                  <button
+                    type="button"
+                    key={doc.id}
+                    onClick={() => {
+                      if (isSelected) {
+                        handleRemoveDoc(doc.id);
+                      } else {
+                        setSelectedDocIds([...selectedDocIds, doc.id]);
+                      }
+                    }}
+                    className={`w-full flex items-center justify-between p-2 rounded-lg text-left transition-colors border ${
+                      isSelected
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-800 font-semibold text-indigo-900 dark:text-indigo-200'
+                        : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50'
+                    }`}
+                  >
+                    <span className="truncate">{doc.name}</span>
+                    <span className="text-[10px] text-zinc-400 flex-shrink-0 ml-2">
+                      {isSelected ? '✓ Attached' : '+ Attach'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Link Input Drawer */}
         {showLinks && (

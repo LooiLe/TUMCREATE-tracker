@@ -33,6 +33,7 @@ export interface User {
   name: string;
   email: string;
   institutionalId: string;
+  password?: string;
   avatarUrl?: string;
   role: UserRole;
   title?: string;
@@ -88,7 +89,12 @@ export interface Update {
   restrictedUserIds?: string[];
   tags: string[];
   links?: UpdateLink[];
+  documentIds?: string[];
   signals?: CollaborationSignal[];
+  isResolved?: boolean;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolutionNote?: string;
   createdAt: string;
   updatedAt: string;
 }

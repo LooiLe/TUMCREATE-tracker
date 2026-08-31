@@ -1,0 +1,277 @@
+// TUMCREATE Progress — Production Database Schema
+// Project-First Architecture (PRD v6.1 & ARCHITECTURE v2.0)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  researcher
+  project_lead
+  admin
+}
+
+enum UpdateType {
+  working_on
+  completed
+  blocked
+  decision
+  opportunity
+  general
+}
+
+enum VisibilityLevel {
+  private_draft
+  project
+  restricted
+  organisation
+}
+
+enum ProjectStatus {
+  not_started
+  on_track
+  at_risk
+  blocked
+  completed
+  on_hold
+}
+
+enum MilestoneStatus {
+  upcoming
+  in_progress
+  completed
+  delayed
+}
+
+enum KPIStatus {
+  on_track
+  at_risk
+  blocked
+}
+
+enum CollaborationSignalType {
+  offer_help
+  relevant_context
+  milestone_linked
+  kudos
+}
+
+model User {
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  institutionalId String   @unique @map("institutional_id")
+  avatarUrl       String?  @map("avatar_url")
+  role            UserRole @default(researcher)
+  title           String?
+  department      String?
+  location        String?
+  bio             String?
+  skills          String[] @default([])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  ledProjects          Project[]             @relation("ProjectLead")
+  memberships          ProjectMembership[]
+  authoredUpdates      Update[]              @relation("UpdateAuthor")
+  resolvedUpdates      Update[]              @relation("UpdateResolver")
+  collaborationSignals CollaborationSignal[]
+  uploadedDocuments    Document[]
+  createdFolders       Folder[]
+  auditLogs            AuditLog[]
+
+  @@map("users")
+}
+
+model Project {
+  id            String        @id @default(cuid())
+  name          String
+  description   String
+  leadId        String        @map("lead_id")
+  status        ProjectStatus @default(not_started)
+  startDate     DateTime      @map("start_date")
+  targetEndDate DateTime?     @map("target_end_date")
+  department    String?
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  // Relationships
+  lead        User                @relation("ProjectLead", fields: [leadId], references: [id], onDelete: Restrict)
+  memberships ProjectMembership[]
+  updates     Update[]
+  milestones  Milestone[]
+  kpis        ProjectKPI[]
+  folders     Folder[]
+  documents   Document[]
+
+  @@map("projects")
+}
+
+model ProjectMembership {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  projectId String   @map("project_id")
+  role      String   @default("member") // member | project_lead
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@map("project_memberships")
+}
+
+model Update {
+  id             String          @id @default(cuid())
+  authorId       String          @map("author_id")
+  projectId      String?         @map("project_id")
+  text           String
+  updateType     UpdateType      @map("update_type")
+  visibility     VisibilityLevel @default(project)
+  tags           String[]        @default([])
+  links          Json?           @default("[]") // Array of { title, url }
+  isResolved     Boolean         @default(false) @map("is_resolved")
+  resolvedAt     DateTime?       @map("resolved_at")
+  resolvedById   String?         @map("resolved_by_id")
+  resolutionNote String?         @map("resolution_note")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  // Relationships
+  author         User                  @relation("UpdateAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  resolvedBy     User?                 @relation("UpdateResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  project        Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  audience       UpdateAudience[]
+  signals        CollaborationSignal[]
+  documents      UpdateDocument[]
+
+  @@map("updates")
+}
+
+model UpdateAudience {
+  id        String   @id @default(cuid())
+  updateId  String   @map("update_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  update Update @relation(fields: [updateId], references: [id], onDelete: Cascade)
+
+  @@unique([updateId, userId])
+  @@map("update_audience")
+}
+
+model CollaborationSignal {
+  id        String                  @id @default(cuid())
+  updateId  String                  @map("update_id")
+  userId    String                  @map("user_id")
+  type      CollaborationSignalType
+  note      String?
+  createdAt DateTime                @default(now()) @map("created_at")
+
+  update Update @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("collaboration_signals")
+}
+
+model Milestone {
+  id          String          @id @default(cuid())
+  projectId   String          @map("project_id")
+  name        String
+  targetDate  DateTime        @map("target_date")
+  status      MilestoneStatus @default(upcoming)
+  description String?
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("milestones")
+}
+
+model ProjectKPI {
+  id        String    @id @default(cuid())
+  projectId String    @map("project_id")
+  name      String
+  target    String
+  current   String
+  unit      String?
+  status    KPIStatus @default(on_track)
+  notes     String?
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_kpis")
+}
+
+model Folder {
+  id        String   @id @default(cuid())
+  name      String
+  projectId String?  @map("project_id")
+  parentId  String?  @map("parent_id")
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project   Project?   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    Folder?    @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[]   @relation("FolderHierarchy")
+  creator   User       @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@map("folders")
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  name        String
+  size        Int
+  mimeType    String   @map("mime_type")
+  url         String
+  projectId   String?  @map("project_id")
+  folderId    String?  @map("folder_id")
+  uploadedBy  String   @map("uploaded_by")
+  tags        String[] @default([])
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  project  Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  folder   Folder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  uploader User             @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+  updates  UpdateDocument[]
+
+  @@map("documents")
+}
+
+model UpdateDocument {
+  id         String @id @default(cuid())
+  updateId   String @map("update_id")
+  documentId String @map("document_id")
+
+  update   Update   @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([updateId, documentId])
+  @@map("update_documents")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String   @map("actor_id")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  details    String?
+  timestamp  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@map("audit_log")
+}

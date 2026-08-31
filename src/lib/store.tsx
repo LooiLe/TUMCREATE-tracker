@@ -65,8 +65,10 @@ interface StoreContextType {
     restrictedUserIds?: string[];
     tags: string[];
     links?: { title?: string; url: string }[];
+    documentIds?: string[];
   }) => Update;
   deleteUpdate: (id: string) => void;
+  resolveBlocker: (updateId: string, resolutionNote: string, resolvedByUserId?: string) => void;
   
   // Milestone Actions
   addMilestone: (data: {
@@ -142,6 +144,12 @@ interface StoreContextType {
   exportUpdatesCSV: () => void;
   exportSummaryJSON: () => void;
   
+  // Auth & Session
+  isAuthenticated: boolean;
+  isLoaded: boolean;
+  signOut: () => void;
+  loginWithEmail: (email: string) => { success: boolean; user?: User; isNew?: boolean; error?: string };
+
   // Filtered view
   visibleUpdates: Update[];
   resetToDefaults: () => void;
@@ -152,7 +160,8 @@ const StoreContext = createContext<StoreContextType | null>(null);
 const STORAGE_KEY_PREFIX = 'tumcreate_progress_';
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<User>(INITIAL_USERS[1]); // Default to Alice Chen (Researcher)
+  const [currentUser, setCurrentUserState] = useState<User>(INITIAL_USERS[1]); // Default to Alice Chen (Researcher)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [users, setUsers] = useState<User[]>(INITIAL_USERS);
   
   const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
@@ -192,7 +201,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const activeUsersList = savedUsers ? JSON.parse(savedUsers) : INITIAL_USERS;
       if (savedUserId) {
         const found = activeUsersList.find((u: User) => u.id === savedUserId);
-        if (found) setCurrentUser(found);
+        if (found) setCurrentUserState(found);
+      }
+      const savedAuth = localStorage.getItem(STORAGE_KEY_PREFIX + 'isAuthenticated');
+      if (savedAuth === 'true') {
+        setIsAuthenticated(true);
+      } else {
+        setIsAuthenticated(false);
       }
     } catch (e) {
       console.warn('Could not load stored data', e);
@@ -200,6 +215,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setIsLoaded(true);
     }
   }, []);
+
+  const setCurrentUser = useCallback((user: User) => {
+    setCurrentUserState(user);
+    setIsAuthenticated(true);
+    try {
+      localStorage.setItem(STORAGE_KEY_PREFIX + 'currentUserId', user.id);
+      localStorage.setItem(STORAGE_KEY_PREFIX + 'isAuthenticated', 'true');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const signOut = useCallback(() => {
+    setIsAuthenticated(false);
+    try {
+      localStorage.setItem(STORAGE_KEY_PREFIX + 'isAuthenticated', 'false');
+      localStorage.removeItem(STORAGE_KEY_PREFIX + 'currentUserId');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const loginWithEmail = useCallback((email: string) => {
+    const trimmed = email.trim().toLowerCase();
+    const user = users.find(u => u.email.toLowerCase() === trimmed);
+    if (user) {
+      setCurrentUser(user);
+      return { success: true, user, isNew: false };
+    }
+    return { success: false, isNew: true };
+  }, [users, setCurrentUser]);
 
   // Save to LocalStorage
   useEffect(() => {
@@ -214,11 +260,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEY_PREFIX + 'auditLogs', JSON.stringify(auditLogs));
       localStorage.setItem(STORAGE_KEY_PREFIX + 'users', JSON.stringify(users));
       localStorage.setItem(STORAGE_KEY_PREFIX + 'currentUserId', currentUser.id);
+      localStorage.setItem(STORAGE_KEY_PREFIX + 'isAuthenticated', isAuthenticated ? 'true' : 'false');
       localStorage.setItem(STORAGE_KEY_PREFIX + 'readNotifications', JSON.stringify(readNotificationIds));
     } catch (e) {
       console.warn('Could not save data to LocalStorage', e);
     }
-  }, [updates, projects, milestones, kpis, folders, documents, auditLogs, users, currentUser, readNotificationIds, isLoaded]);
+  }, [updates, projects, milestones, kpis, folders, documents, auditLogs, users, currentUser, isAuthenticated, readNotificationIds, isLoaded]);
 
   // Derived lookup maps
   const projectsMap = useMemo(() => new Map(projects.map(p => [p.id, p])), [projects]);
@@ -258,9 +305,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       projects.filter(p => p.memberIds.includes(currentUser.id) || p.leadId === currentUser.id).map(p => p.id)
     );
 
-    // 1. Blocker alerts across visible updates
+    // 1. Blocker alerts across visible updates (only active/unresolved blockers)
     visibleUpdates.forEach(upd => {
-      if (upd.updateType === 'blocked') {
+      if (upd.updateType === 'blocked' && !upd.isResolved) {
         const proj = upd.projectId ? projectsMap.get(upd.projectId) : null;
         const author = usersMap.get(upd.authorId);
         const id = `notif-blocker-${upd.id}`;
@@ -273,6 +320,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           link: upd.projectId ? `/projects/${upd.projectId}` : '/',
           read: readNotificationIds.includes(id),
           createdAt: upd.createdAt,
+        });
+      }
+    });
+
+    // 1b. Blocker resolved alerts for update authors
+    visibleUpdates.forEach(upd => {
+      if (upd.updateType === 'blocked' && upd.isResolved && upd.authorId === currentUser.id) {
+        const resolver = upd.resolvedBy ? usersMap.get(upd.resolvedBy) : null;
+        const id = `notif-resolved-${upd.id}-${upd.resolvedAt}`;
+        list.push({
+          id,
+          userId: currentUser.id,
+          title: `✅ Blocker Resolved`,
+          message: `${resolver?.name || 'Colleague'} marked your blocker resolved: "${upd.resolutionNote || 'Issue addressed.'}"`,
+          type: 'blocker',
+          link: upd.projectId ? `/projects/${upd.projectId}` : '/',
+          read: readNotificationIds.includes(id),
+          createdAt: upd.resolvedAt || upd.updatedAt,
         });
       }
     });
@@ -368,6 +433,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     restrictedUserIds?: string[];
     tags: string[];
     links?: { title?: string; url: string }[];
+    documentIds?: string[];
   }) => {
     const newUpdate: Update = {
       id: 'upd-' + Date.now(),
@@ -379,6 +445,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       restrictedUserIds: data.visibility === 'restricted' ? (data.restrictedUserIds || []) : undefined,
       tags: data.tags,
       links: data.links || [],
+      documentIds: data.documentIds || [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -391,6 +458,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       details: data.text.slice(0, 100) + (data.text.length > 100 ? '...' : ''),
     });
     return newUpdate;
+  };
+
+  const resolveBlocker = (updateId: string, resolutionNote: string, resolvedByUserId?: string) => {
+    const resolverId = resolvedByUserId || currentUser.id;
+    const now = new Date().toISOString();
+    setUpdates(prev => prev.map(u => {
+      if (u.id !== updateId) return u;
+      return {
+        ...u,
+        isResolved: true,
+        resolvedAt: now,
+        resolvedBy: resolverId,
+        resolutionNote: resolutionNote.trim(),
+        updatedAt: now,
+      };
+    }));
+
+    logAudit({
+      action: `Resolved research blocker`,
+      targetType: 'update',
+      targetId: updateId,
+      details: `Resolution note: "${resolutionNote}"`,
+    });
   };
 
   const deleteUpdate = (id: string) => {
@@ -621,7 +711,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const target = users.find(u => u.id === userId);
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, role } : u));
     if (currentUser.id === userId) {
-      setCurrentUser(prev => ({ ...prev, role }));
+      setCurrentUserState(prev => ({ ...prev, role }));
     }
     logAudit({
       action: `Changed user role to "${role}"`,
@@ -649,7 +739,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateUserProfile = (userId: string, data: Partial<Omit<User, 'id'>>) => {
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, ...data } : u));
     if (currentUser.id === userId) {
-      setCurrentUser(prev => ({ ...prev, ...data }));
+      setCurrentUserState(prev => ({ ...prev, ...data }));
     }
     logAudit({
       action: `Updated profile details`,
@@ -834,6 +924,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         foldersMap,
         addUpdate,
         deleteUpdate,
+        resolveBlocker,
         addMilestone,
         updateMilestoneStatus,
         deleteMilestone,
@@ -856,6 +947,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         logAudit,
         exportUpdatesCSV,
         exportSummaryJSON,
+        isAuthenticated,
+        isLoaded,
+        signOut,
+        loginWithEmail,
         visibleUpdates,
         resetToDefaults,
       }}
