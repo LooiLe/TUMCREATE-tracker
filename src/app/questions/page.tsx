@@ -1,0 +1,634 @@
+'use client';
+
+import React, { useState, useMemo } from 'react';
+import { useStore } from '@/lib/store';
+import {
+  Question,
+  QuestionPriority,
+  QuestionStatus,
+  PRIORITY_CONFIG,
+  QUESTION_STATUS_CONFIG,
+  ROLE_LABELS
+} from '@/types';
+import {
+  HelpCircle,
+  Plus,
+  Search,
+  MessageSquare,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowUp,
+  Minus,
+  ArrowDown,
+  Tag,
+  Check,
+  Send,
+  Sparkles,
+  Link as LinkIcon,
+  Trash2,
+  RotateCcw
+} from 'lucide-react';
+import Link from 'next/link';
+
+export default function QuestionsPage() {
+  const {
+    questions,
+    questionAnswers,
+    workingAreas,
+    actions,
+    milestones,
+    users,
+    currentUser,
+    createQuestion,
+    addQuestionAnswer,
+    acceptQuestionAnswer,
+    resolveQuestion,
+    reopenQuestion,
+    deleteQuestion,
+  } = useStore();
+
+  const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
+
+  // Filters & State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
+  const [selectedPriorityFilter, setSelectedPriorityFilter] = useState<string>('all');
+  const [selectedWorkingAreaFilter, setSelectedWorkingAreaFilter] = useState<string>('all');
+
+  // Active expanded question for detail/discussion view
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string>(questions[0]?.id || '');
+
+  // Modals & Inputs
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [qTitle, setQTitle] = useState('');
+  const [qDetails, setQDetails] = useState('');
+  const [qPriority, setQPriority] = useState<QuestionPriority>('high');
+  const [qWorkingAreaId, setQWorkingAreaId] = useState(workingAreas[0]?.id || '');
+  const [qActionId, setQActionId] = useState('');
+  const [qMilestoneId, setQMilestoneId] = useState('');
+
+  // Reply Draft
+  const [replyText, setReplyText] = useState('');
+
+  // Filtered list
+  const filteredQuestions = useMemo(() => {
+    return questions.filter((q) => {
+      if (selectedStatusFilter !== 'all' && q.status !== selectedStatusFilter) return false;
+      if (selectedPriorityFilter !== 'all' && q.priority !== selectedPriorityFilter) return false;
+      if (selectedWorkingAreaFilter !== 'all' && q.workingAreaId !== selectedWorkingAreaFilter) return false;
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        const titleMatch = q.title.toLowerCase().includes(query);
+        const detailsMatch = q.details.toLowerCase().includes(query);
+        const asker = users.find((u) => u.id === q.askerId);
+        const askerMatch = asker?.name.toLowerCase().includes(query);
+        if (!titleMatch && !detailsMatch && !askerMatch) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      // Open / unresolved first, then priority order
+      if (a.status === 'resolved' && b.status !== 'resolved') return 1;
+      if (a.status !== 'resolved' && b.status === 'resolved') return -1;
+      return PRIORITY_CONFIG[a.priority].order - PRIORITY_CONFIG[b.priority].order;
+    });
+  }, [questions, selectedStatusFilter, selectedPriorityFilter, selectedWorkingAreaFilter, searchQuery, users]);
+
+  const activeQuestion = questions.find((q) => q.id === selectedQuestionId) || filteredQuestions[0];
+  const activeAnswers = questionAnswers.filter((a) => a.questionId === activeQuestion?.id);
+
+  const handleCreateQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qTitle.trim() || !qDetails.trim()) return;
+
+    const newQ = createQuestion({
+      title: qTitle.trim(),
+      details: qDetails.trim(),
+      priority: qPriority,
+      workingAreaId: qWorkingAreaId || undefined,
+      actionId: qActionId || undefined,
+      milestoneId: qMilestoneId || undefined,
+    });
+
+    setIsCreateModalOpen(false);
+    setSelectedQuestionId(newQ.id);
+  };
+
+  const handlePostAnswer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim() || !activeQuestion) return;
+
+    addQuestionAnswer(activeQuestion.id, replyText.trim());
+    setReplyText('');
+  };
+
+  const renderPriorityBadge = (priority: QuestionPriority) => {
+    const config = PRIORITY_CONFIG[priority];
+    let Icon = Minus;
+    if (priority === 'urgent') Icon = AlertTriangle;
+    if (priority === 'high') Icon = ArrowUp;
+    if (priority === 'low') Icon = ArrowDown;
+
+    return (
+      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${config.badgeClass}`}>
+        <Icon className="w-3 h-3 shrink-0" />
+        <span>{config.label}</span>
+      </span>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-6">
+      <div className="w-full max-w-[1280px] 2xl:max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6">
+        
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
+                Questions & Blockers Hub
+              </h1>
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
+                {questions.filter((q) => q.status !== 'resolved').length} Open Threads
+              </span>
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Raise technical blockers, request peer guidance, and find verified answers from your TUMCREATE team.
+            </p>
+          </div>
+
+          <button
+            onClick={() => {
+              setQTitle('');
+              setQDetails('');
+              setQPriority('high');
+              setQWorkingAreaId(workingAreas[0]?.id || '');
+              setQActionId('');
+              setQMilestoneId('');
+              setIsCreateModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs hover:shadow transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Ask Question / Report Blocker</span>
+          </button>
+        </div>
+
+        {/* Filter Bar */}
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 mb-6 shadow-xs flex flex-col sm:flex-row items-center gap-3">
+          <div className="relative flex-1 w-full">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search blocker threads, questions, authors..."
+              className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto text-xs">
+            <select
+              value={selectedStatusFilter}
+              onChange={(e) => setSelectedStatusFilter(e.target.value)}
+              className="px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+            >
+              <option value="all">All Statuses</option>
+              <option value="open">Open</option>
+              <option value="in_discussion">In Discussion</option>
+              <option value="answered">Answered</option>
+              <option value="resolved">Resolved</option>
+            </select>
+
+            <select
+              value={selectedPriorityFilter}
+              onChange={(e) => setSelectedPriorityFilter(e.target.value)}
+              className="px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+            >
+              <option value="all">All Priorities</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+
+            <select
+              value={selectedWorkingAreaFilter}
+              onChange={(e) => setSelectedWorkingAreaFilter(e.target.value)}
+              className="px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+            >
+              <option value="all">All Working Areas</option>
+              {workingAreas.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* 2-Column Split View: Left Threads List, Right Active Thread Detail */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          
+          {/* Left Column: Question Threads List (5 cols) */}
+          <div className="lg:col-span-5 space-y-3">
+            {filteredQuestions.length === 0 ? (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">
+                No question threads matching your filters.
+              </div>
+            ) : (
+              filteredQuestions.map((q) => {
+                const isSelected = activeQuestion?.id === q.id;
+                const asker = users.find((u) => u.id === q.askerId);
+                const area = workingAreas.find((w) => w.id === q.workingAreaId);
+                const answerCount = questionAnswers.filter((a) => a.questionId === q.id).length;
+                const statusConfig = QUESTION_STATUS_CONFIG[q.status];
+
+                return (
+                  <div
+                    key={q.id}
+                    onClick={() => setSelectedQuestionId(q.id)}
+                    className={`p-4 rounded-2xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-blue-600 dark:border-blue-500 bg-blue-50/30 dark:bg-blue-950/20 shadow-md ring-1 ring-blue-600/30'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 shadow-xs'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {renderPriorityBadge(q.priority)}
+                        <span className={`px-2 py-0.2 rounded text-[10px] font-semibold border ${statusConfig.badgeClass}`}>
+                          {statusConfig.label}
+                        </span>
+                      </div>
+
+                      <span className="text-[10px] text-zinc-400">
+                        {new Date(q.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white leading-snug">
+                      {q.title}
+                    </h3>
+
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
+                      {q.details}
+                    </p>
+
+                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-500">
+                      {asker && (
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-bold overflow-hidden">
+                            {asker.avatarUrl ? (
+                              <img src={asker.avatarUrl} alt={asker.name} className="w-full h-full object-cover" />
+                            ) : (
+                              asker.name.charAt(0)
+                            )}
+                          </div>
+                          <span className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[120px]">
+                            {asker.name}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1 text-[11px] font-semibold text-zinc-500">
+                        <MessageSquare className="w-3 h-3" />
+                        <span>{answerCount} replies</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Right Column: Active Thread Detail & Answers (7 cols) */}
+          <div className="lg:col-span-7">
+            {activeQuestion ? (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs p-5 space-y-5 sticky top-20">
+                
+                {/* Thread Header */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      {renderPriorityBadge(activeQuestion.priority)}
+                      <span className={`px-2 py-0.5 rounded text-xs font-semibold border ${QUESTION_STATUS_CONFIG[activeQuestion.status].badgeClass}`}>
+                        {QUESTION_STATUS_CONFIG[activeQuestion.status].label}
+                      </span>
+                    </div>
+
+                    {/* Resolution Controls */}
+                    <div className="flex items-center gap-1">
+                      {activeQuestion.status !== 'resolved' ? (
+                        <button
+                          onClick={() => resolveQuestion(activeQuestion.id)}
+                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Mark Resolved</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => reopenQuestion(activeQuestion.id)}
+                          className="px-3 py-1 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-semibold flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Reopen Thread</span>
+                        </button>
+                      )}
+
+                      {isPIOrAdmin && (
+                        <button
+                          onClick={() => {
+                            if (confirm('Delete this question thread?')) {
+                              deleteQuestion(activeQuestion.id);
+                            }
+                          }}
+                          className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+                    {activeQuestion.title}
+                  </h2>
+
+                  <div className="flex items-center gap-3 text-xs text-zinc-400 mt-2">
+                    <span>Asked by {users.find((u) => u.id === activeQuestion.askerId)?.name}</span>
+                    <span>•</span>
+                    <span>{new Date(activeQuestion.createdAt).toLocaleString()}</span>
+                  </div>
+
+                  {/* Body text */}
+                  <div className="mt-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-850 border border-zinc-100 dark:border-zinc-800 text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                    {activeQuestion.details}
+                  </div>
+
+                  {/* Context Links if any */}
+                  <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
+                    {activeQuestion.workingAreaId && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
+                        <Tag className="w-3 h-3 text-zinc-400" />
+                        <span>Area: {workingAreas.find((w) => w.id === activeQuestion.workingAreaId)?.name}</span>
+                      </span>
+                    )}
+
+                    {activeQuestion.actionId && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-100 dark:border-blue-900/40">
+                        <LinkIcon className="w-3 h-3" />
+                        <span>Linked to Action: {actions.find((a) => a.id === activeQuestion.actionId)?.title}</span>
+                      </span>
+                    )}
+
+                    {activeQuestion.milestoneId && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-100 dark:border-purple-900/40">
+                        <LinkIcon className="w-3 h-3" />
+                        <span>Linked to Milestone: {milestones.find((m) => m.id === activeQuestion.milestoneId)?.name}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Answers List */}
+                <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                  <h3 className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Responses ({activeAnswers.length})</span>
+                  </h3>
+
+                  {activeAnswers.length === 0 ? (
+                    <div className="p-4 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400">
+                      No responses yet. Share your technical guidance below.
+                    </div>
+                  ) : (
+                    activeAnswers.map((ans) => {
+                      const author = users.find((u) => u.id === ans.authorId);
+                      const isAccepted = ans.isAccepted || activeQuestion.acceptedAnswerId === ans.id;
+                      const canAccept = isPIOrAdmin || activeQuestion.askerId === currentUser.id;
+
+                      return (
+                        <div
+                          key={ans.id}
+                          className={`p-3.5 rounded-xl border transition-all ${
+                            isAccepted
+                              ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                              : 'bg-zinc-50/60 dark:bg-zinc-850/60 border-zinc-200 dark:border-zinc-800'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2">
+                              <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                                {author?.avatarUrl ? (
+                                  <img src={author.avatarUrl} alt={author.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  author?.name.charAt(0) || 'U'
+                                )}
+                              </div>
+                              <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                                {author?.name}
+                              </span>
+                              <span className="text-[10px] text-zinc-400 font-medium">
+                                ({ROLE_LABELS[author?.role || 'research_assistant']})
+                              </span>
+                            </div>
+
+                            {/* Accepted Answer Badge / Button */}
+                            {isAccepted ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300">
+                                <Check className="w-3 h-3" />
+                                Accepted Answer
+                              </span>
+                            ) : canAccept ? (
+                              <button
+                                onClick={() => acceptQuestionAnswer(activeQuestion.id, ans.id)}
+                                className="text-[11px] text-emerald-600 hover:text-emerald-700 font-semibold underline"
+                              >
+                                Accept as Solution
+                              </button>
+                            ) : null}
+                          </div>
+
+                          <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                            {ans.body}
+                          </p>
+
+                          <div className="text-[10px] text-zinc-400 mt-2 text-right">
+                            {new Date(ans.createdAt).toLocaleString()}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Reply Form */}
+                <form onSubmit={handlePostAnswer} className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                  <div className="flex items-start gap-2">
+                    <textarea
+                      rows={2}
+                      required
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      placeholder="Type your answer, suggestion, or test results..."
+                      className="flex-1 text-xs p-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm shrink-0 self-end"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Post</span>
+                    </button>
+                  </div>
+                </form>
+
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center text-xs text-zinc-400">
+                Select a question thread on the left to view details and replies.
+              </div>
+            )}
+          </div>
+
+        </div>
+
+      </div>
+
+      {/* Ask Question / Report Blocker Modal */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-bold text-zinc-900 dark:text-white mb-1">
+              Ask Question or Report Blocker
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
+              Your inquiry will be visible to all project colleagues to resolve obstacles quickly.
+            </p>
+
+            <form onSubmit={handleCreateQuestion} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Question / Blocker Summary <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={qTitle}
+                  onChange={(e) => setQTitle(e.target.value)}
+                  placeholder="e.g. How should we handle CAN bus buffer overflow at 100Hz?"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Detailed Context & Error Logs <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={qDetails}
+                  onChange={(e) => setQDetails(e.target.value)}
+                  placeholder="Describe what you tried, symptoms, environment parameters, or code references..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Priority <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={qPriority}
+                    onChange={(e) => setQPriority(e.target.value as QuestionPriority)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="urgent">🔴 Urgent Blocker</option>
+                    <option value="high">🟠 High Priority</option>
+                    <option value="medium">🔵 Medium</option>
+                    <option value="low">⚪ Low</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Working Area
+                  </label>
+                  <select
+                    value={qWorkingAreaId}
+                    onChange={(e) => setQWorkingAreaId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">None (General)</option>
+                    {workingAreas.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Link Related Action (Optional)
+                  </label>
+                  <select
+                    value={qActionId}
+                    onChange={(e) => setQActionId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">No linked action</option>
+                    {actions.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Link Related Milestone (Optional)
+                  </label>
+                  <select
+                    value={qMilestoneId}
+                    onChange={(e) => setQMilestoneId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">No linked milestone</option>
+                    {milestones.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm"
+                >
+                  Post Question
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

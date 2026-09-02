@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { UserRole } from '@prisma/client';
+import { UserRole, AvailabilityStatus } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,13 +24,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
       id: user.id,
       name: user.name,
       email: user.email,
-      institutionalId: user.institutionalId,
-      avatarUrl: user.avatarUrl || undefined,
       role: user.role,
+      isAdministrator: user.isAdministrator,
+      availabilityStatus: user.availabilityStatus,
+      availabilityNote: user.availabilityNote || '',
+      returnDate: user.returnDate || undefined,
+      avatarUrl: user.avatarUrl || undefined,
+      institutionalId: user.institutionalId || undefined,
       title: user.title || undefined,
-      location: user.location || undefined,
-      bio: user.bio || undefined,
-      skills: user.skills || [],
     };
 
     return NextResponse.json({ success: true, data: formatted });
@@ -44,16 +45,26 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
     const body = await request.json();
-    const { name, role, title, avatarUrl, bio, skills, location } = body;
+    const {
+      name,
+      role,
+      isAdministrator,
+      availabilityStatus,
+      availabilityNote,
+      returnDate,
+      title,
+      avatarUrl,
+    } = body;
 
     const data: any = {};
     if (name !== undefined) data.name = name.trim();
     if (role !== undefined) data.role = role as UserRole;
+    if (isAdministrator !== undefined) data.isAdministrator = isAdministrator;
+    if (availabilityStatus !== undefined) data.availabilityStatus = availabilityStatus as AvailabilityStatus;
+    if (availabilityNote !== undefined) data.availabilityNote = availabilityNote;
+    if (returnDate !== undefined) data.returnDate = returnDate;
     if (title !== undefined) data.title = title ? title.trim() : null;
     if (avatarUrl !== undefined) data.avatarUrl = avatarUrl || null;
-    if (bio !== undefined) data.bio = bio ? bio.trim() : null;
-    if (skills !== undefined) data.skills = skills;
-    if (location !== undefined) data.location = location || null;
 
     const updated = await prisma.user.update({
       where: { id },
@@ -64,13 +75,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       id: updated.id,
       name: updated.name,
       email: updated.email,
-      institutionalId: updated.institutionalId,
-      avatarUrl: updated.avatarUrl || undefined,
       role: updated.role,
+      isAdministrator: updated.isAdministrator,
+      availabilityStatus: updated.availabilityStatus,
+      availabilityNote: updated.availabilityNote || '',
+      returnDate: updated.returnDate || undefined,
+      avatarUrl: updated.avatarUrl || undefined,
+      institutionalId: updated.institutionalId || undefined,
       title: updated.title || undefined,
-      location: updated.location || undefined,
-      bio: updated.bio || undefined,
-      skills: updated.skills || [],
     };
 
     return NextResponse.json({ success: true, data: formatted });
@@ -79,3 +91,4 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+

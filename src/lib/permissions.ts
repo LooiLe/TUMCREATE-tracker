@@ -1,74 +1,54 @@
-import { User, Project, Update } from '@/types';
+import { User, ActionItem, Milestone, Question } from '@/types';
 
 /**
- * Checks if a viewer has authorization to view a specific update.
- * PRD Section 14: Permissions and Visibility:
- * - private_draft: author only
- * - project: project members, project lead, or author
- * - restricted: explicitly listed users in restrictedUserIds, or author
- * - organisation: all authenticated users
+ * TUMCREATE Progress PRD v7.0 Permissions Matrix
  */
-export function canUserViewUpdate(
-  viewer: User | null,
-  update: Update,
-  projectsMap: Map<string, Project>
-): boolean {
-  if (!viewer) return false;
 
-  // The author can always see their own updates (including drafts)
-  if (update.authorId === viewer.id) {
-    return true;
-  }
+export function isPIOrAdmin(user: User | null): boolean {
+  if (!user) return false;
+  return user.role === 'pi' || !!user.isAdministrator;
+}
 
-  // Private draft is visible to author only
-  if (update.visibility === 'private_draft') {
-    return false;
-  }
+export function canManageAction(user: User | null, action: ActionItem): boolean {
+  if (!user) return false;
+  if (isPIOrAdmin(user)) return true;
+  return action.ownerId === user.id || action.createdBy === user.id;
+}
 
-  // Organisation-wide updates are visible to any authenticated user
-  if (update.visibility === 'organisation') {
-    return true;
-  }
+export function canManageKPI(user: User | null): boolean {
+  return isPIOrAdmin(user);
+}
 
-  // Restricted visibility
-  if (update.visibility === 'restricted') {
-    return update.restrictedUserIds?.includes(viewer.id) ?? false;
-  }
-
-  // Project-scoped visibility
-  if (update.visibility === 'project') {
-    if (!update.projectId) return true; // fallback if no project attached
-    const project = projectsMap.get(update.projectId);
-    if (!project) return false;
-    return project.memberIds.includes(viewer.id) || project.leadId === viewer.id;
-  }
-
+export function canManageMilestone(user: User | null, milestone?: Milestone): boolean {
+  if (!user) return false;
+  if (isPIOrAdmin(user)) return true;
+  if (milestone && milestone.ownerId === user.id) return true;
   return false;
 }
 
 /**
- * Checks if a user has lead privileges for a project (to manage milestones, edit status, etc.)
+ * Calendar permissions: all authenticated workspace members can schedule events,
+ * edit events, and manage categories.
  */
-export function isProjectLead(user: User | null, project: Project): boolean {
+export function canManageCalendarCategories(user: User | null): boolean {
+  return !!user;
+}
+
+export function canManageCalendarEvents(user: User | null): boolean {
+  return !!user;
+}
+
+export function canResolveQuestion(user: User | null, question: Question): boolean {
   if (!user) return false;
-  if (user.role === 'admin') return true;
-  return project.leadId === user.id;
+  if (isPIOrAdmin(user)) return true;
+  return question.askerId === user.id;
 }
 
 /**
- * Friendly label for visibility level
+ * Anyone in the workspace can update their own status or a colleague's status
+ * to help keep the team's availability accurate.
  */
-export function getVisibilityLabel(visibility: Update['visibility']): string {
-  switch (visibility) {
-    case 'private_draft':
-      return 'Private Draft (Only You)';
-    case 'project':
-      return 'Project Members';
-    case 'restricted':
-      return 'Restricted Group';
-    case 'organisation':
-      return 'TUMCREATE Organisation';
-    default:
-      return visibility;
-  }
+export function canUpdateUserAvailability(user: User | null): boolean {
+  return !!user;
 }
+

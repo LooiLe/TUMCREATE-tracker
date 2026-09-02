@@ -1,869 +1,568 @@
 // TUMCREATE Progress — Supabase Database Seeder (Prisma ORM)
-// Seeds initial users, projects, memberships, milestones, KPIs, folders, documents, updates, signals, audit logs.
+// Aligned with PRD v7.0 (Simplified Single-Project Workspace)
 
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 const INITIAL_USERS = [
   {
-    id: 'user-1',
-    name: 'Dr. Markus Weber',
-    email: 'markus.weber@tum-create.edu.sg',
-    institutionalId: 'TUM-2041',
+    id: 'user_1',
+    name: 'Prof. Dr. Markus Bauer',
+    email: 'markus.bauer@tum-create.edu.sg',
     role: 'pi',
-    title: 'Principal Investigator — Battery Systems',
+    isAdministrator: true,
+    availabilityStatus: 'active',
+    availabilityNote: 'In office (CREATE Tower, Level 10)',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    bio: 'Leading battery chemistry degradation research, thermal management models, and fast-charging grid interconnects with 12+ years in electrochemistry.',
-    skills: ['Lithium-Ion Degradation', 'Thermal Modeling', 'COMSOL Multiphysics', 'Battery Management Systems (BMS)', 'State of Health (SOH)'],
-    location: 'CREATE Tower, Level 10, Lab B-04',
+    title: 'Principal Investigator & Project Director',
+    institutionalId: 'TUM-PI-001',
   },
   {
-    id: 'user-2',
-    name: 'Alice Chen',
-    email: 'alice.chen@tum-create.edu.sg',
-    institutionalId: 'TUM-5120',
-    role: 'research_fellow',
-    title: 'Research Fellow — Thermal Modeling',
-    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-    bio: 'Specializing in finite element analysis, computational fluid dynamics for micro-channel battery cooling, and embedded temperature sensor arrays.',
-    skills: ['FEA / CFD Simulation', 'PyTorch Physics-Informed ML', 'ANSYS Fluent', 'Thermal Imaging', 'Embedded C/C++'],
-    location: 'CREATE Tower, Level 10, Desk 10-14',
-  },
-  {
-    id: 'user-3',
-    name: 'Dr. Priyanshu Sharma',
-    email: 'priyanshu.sharma@tum-create.edu.sg',
-    institutionalId: 'TUM-1088',
-    role: 'pi',
-    title: 'Principal Investigator — Fleet AI & Autonomous Systems',
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    bio: 'Directing autonomous fleet dispatch algorithms, multi-agent reinforcement learning for traffic coordination, and urban transit simulation.',
-    skills: ['Fleet Dispatch Optimization', 'Multi-Agent Reinforcement Learning', 'SUMO Simulation', 'Autonomous Vehicles', 'Python/Rust'],
-    location: 'CREATE Tower, Level 11, Office 11-02',
-  },
-  {
-    id: 'user-4',
-    name: 'Benjamin Koh',
-    email: 'benjamin.koh@tum-create.edu.sg',
-    institutionalId: 'TUM-8832',
-    role: 'research_engineer',
-    title: 'Robotics Software Engineer',
-    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    bio: 'Working on LiDAR point cloud registration, Kalman filter trajectory tracking, and ROS2 micro-service architecture for robotic shuttles.',
-    skills: ['ROS 2 Humble', 'PointNet / 3D Vision', 'C++ 20', 'LiDAR SLAM', 'Cartographer'],
-    location: 'CREATE Tower, Level 11, Robotics Bay',
-  },
-  {
-    id: 'user-5',
-    name: 'Elena Rostova',
+    id: 'user_2',
+    name: 'Dr. Elena Rostova',
     email: 'elena.rostova@tum-create.edu.sg',
-    institutionalId: 'TUM-3391',
-    role: 'intern',
-    title: 'Research Intern — FPGA & Embedded Systems',
-    avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-    bio: 'Designing custom bitstreams, systolic array matrix multipliers, and high-throughput PCIe interfaces for edge neural network acceleration.',
-    skills: ['SystemVerilog / VHDL', 'Xilinx Vivado / Vitis', 'AXI-Stream Bus', 'FPGA Timing Closure', 'Fixed-Point Quantization'],
-    location: 'CREATE Tower, Level 10, Hardware Lab A',
-  },
-  {
-    id: 'user-6',
-    name: 'Prof. Dr. Sarah Lim',
-    email: 'sarah.lim@tum-create.edu.sg',
-    institutionalId: 'TUM-0001',
-    role: 'admin',
-    title: 'Director of Research Operations & Systems Admin',
+    role: 'research_fellow',
+    isAdministrator: false,
+    availabilityStatus: 'active',
+    availabilityNote: 'Conducting hardware trials in Lab B',
     avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
-    bio: 'Overseeing TUMCREATE research strategy, cross-institutional collaborations with TUM, NTU, and NUS, and institutional data governance.',
-    skills: ['Research Portfolio Management', 'Governance & Compliance', 'Grant Allocation', 'Strategic Partnerships', 'Systems Administration'],
-    location: 'CREATE Tower, Level 11, Executive Suite 11-01',
+    title: 'Senior Research Fellow (Embedded Systems)',
+    institutionalId: 'TUM-RF-042',
+  },
+  {
+    id: 'user_3',
+    name: 'Chen Wei',
+    email: 'chen.wei@tum-create.edu.sg',
+    role: 'research_engineer',
+    isAdministrator: false,
+    availabilityStatus: 'active',
+    availabilityNote: 'Focusing on Cloud Telemetry API',
+    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    title: 'Lead Software & Systems Engineer',
+    institutionalId: 'TUM-RE-088',
+  },
+  {
+    id: 'user_4',
+    name: 'Aisha Al-Mansoor',
+    email: 'aisha.mansoor@tum-create.edu.sg',
+    role: 'research_fellow',
+    isAdministrator: false,
+    availabilityStatus: 'vacation',
+    availabilityNote: 'Attending IEEE ITSC Conference (Returning next Monday)',
+    returnDate: '2026-09-08',
+    avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+    title: 'Research Fellow (Computer Vision & Perception)',
+    institutionalId: 'TUM-RF-055',
+  },
+  {
+    id: 'user_5',
+    name: 'Marcus Tan',
+    email: 'marcus.tan@tum-create.edu.sg',
+    role: 'research_assistant',
+    isAdministrator: false,
+    availabilityStatus: 'active',
+    availabilityNote: 'Benchmarking edge inferencing on Jetson Orin',
+    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+    title: 'Graduate Research Assistant',
+    institutionalId: 'TUM-RA-019',
   },
 ];
 
-const INITIAL_PROJECTS = [
+const INITIAL_WORKING_AREAS = [
   {
-    id: 'proj-1',
-    name: 'Next-Gen Battery Degradation Modeling',
-    description: 'Physics-informed machine learning models to forecast lithium-ion battery state-of-health under tropical ambient temperatures.',
-    leadId: 'user-1',
-    memberIds: ['user-1', 'user-2', 'user-5'],
-    status: 'on_track',
-    startDate: new Date('2026-01-15'),
-    targetEndDate: new Date('2026-12-31'),
+    id: 'wa_1',
+    name: 'Hardware & Embedded',
+    isActive: true,
+    displayOrder: 1,
+    description: 'Sensor rigs, edge compute boards, battery telemetry',
   },
   {
-    id: 'proj-2',
-    name: 'Autonomous Shuttle Fleet Dispatch AI',
-    description: 'Dynamic real-time routing and demand-responsive dispatch algorithms for autonomous electric micro-shuttles.',
-    leadId: 'user-3',
-    memberIds: ['user-3', 'user-4'],
-    status: 'at_risk',
-    startDate: new Date('2026-02-01'),
-    targetEndDate: new Date('2027-03-31'),
+    id: 'wa_2',
+    name: 'Cloud & Infrastructure',
+    isActive: true,
+    displayOrder: 2,
+    description: 'API gateways, data streaming pipelines, time-series DB',
   },
   {
-    id: 'proj-3',
-    name: 'Real-Time Edge Perception Accelerator',
-    description: 'Custom FPGA-based hardware accelerator board for ultra-low-latency point cloud LiDAR processing on edge compute nodes.',
-    leadId: 'user-5',
-    memberIds: ['user-5', 'user-2', 'user-4'],
-    status: 'blocked',
-    startDate: new Date('2025-11-01'),
-    targetEndDate: new Date('2026-09-30'),
+    id: 'wa_3',
+    name: 'ML & Perception',
+    isActive: true,
+    displayOrder: 3,
+    description: 'Object detection models, occupancy estimation, calibration',
   },
   {
-    id: 'proj-4',
-    name: 'High-Power Pantograph Fast Charging Rig',
-    description: 'High-amperage robotic charging interface prototype for urban heavy-duty electric logistics vehicles.',
-    leadId: 'user-1',
-    memberIds: ['user-1', 'user-2'],
-    status: 'on_track',
-    startDate: new Date('2026-03-01'),
-    targetEndDate: new Date('2027-01-15'),
+    id: 'wa_4',
+    name: 'Safety & Standards',
+    isActive: true,
+    displayOrder: 4,
+    description: 'ISO 26262 compliance, fault isolation, thermal failsafes',
+  },
+  {
+    id: 'wa_5',
+    name: 'Fleet Telemetry',
+    isActive: true,
+    displayOrder: 5,
+    description: 'Real-time shuttle health metrics and charging state',
   },
 ];
 
-const INITIAL_MILESTONES = [
+const INITIAL_ACTIONS = [
   {
-    id: 'ms-1',
-    projectId: 'proj-1',
-    name: 'High-Temperature Cycle Test Bench Calibration',
-    targetDate: new Date('2026-04-15'),
-    status: 'completed',
-    description: 'All 16 environmental test chambers verified with NIST-calibrated thermocouples.',
-  },
-  {
-    id: 'ms-2',
-    projectId: 'proj-1',
-    name: 'PINN (Physics-Informed Neural Net) Model Baseline',
-    targetDate: new Date('2026-09-01'),
+    id: 'act_1',
+    title: 'Flash and benchmark firmware build v2.4 on Jetson Orin Nano',
+    notes: 'Confirm CAN bus communication is stable at 500kbps under heavy inference load.',
+    ownerId: 'user_2',
+    workingAreaId: 'wa_1',
+    priority: 'urgent',
     status: 'in_progress',
-    description: 'Achieve < 3% RMSE on cyclic voltammetry test datasets.',
+    dueDate: '2026-09-04',
+    createdBy: 'user_1',
   },
   {
-    id: 'ms-3',
-    projectId: 'proj-1',
-    name: 'Paper Submission — IEEE Trans. Transportation Electrification',
-    targetDate: new Date('2026-11-15'),
-    status: 'upcoming',
+    id: 'act_2',
+    title: 'Deploy rate-limiting middleware for fleet telemetry ingress endpoint',
+    notes: 'Target throughput: 1,200 requests/sec with Redis token bucket algorithm.',
+    ownerId: 'user_3',
+    workingAreaId: 'wa_2',
+    priority: 'high',
+    status: 'todo',
+    dueDate: '2026-09-06',
+    createdBy: 'user_1',
   },
   {
-    id: 'ms-4',
-    projectId: 'proj-2',
-    name: 'Multi-Agent Simulator Integration with SUMO',
-    targetDate: new Date('2026-05-30'),
+    id: 'act_3',
+    title: 'Calibrate multi-camera stereo baseline on Test Rig Alpha',
+    notes: 'Awaiting replacement 6mm lenses from optics supplier before concluding calibration matrix.',
+    ownerId: 'user_4',
+    workingAreaId: 'wa_3',
+    priority: 'high',
+    status: 'blocked',
+    dueDate: '2026-09-03',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'act_4',
+    title: 'Prepare thermal dissipation stress test documentation for Safety Audit',
+    notes: 'Compile heat sink thermal camera captures across 45C ambient chamber runs.',
+    ownerId: 'user_5',
+    workingAreaId: 'wa_4',
+    priority: 'medium',
+    status: 'in_progress',
+    dueDate: '2026-09-08',
+    createdBy: 'user_2',
+  },
+  {
+    id: 'act_5',
+    title: 'Draft quarterly progress summary deck for Land Transport Authority (LTA)',
+    notes: 'Highlight milestone completion rate and autonomous shuttle pilot schedule.',
+    ownerId: 'user_1',
+    workingAreaId: 'wa_5',
+    priority: 'urgent',
+    status: 'in_progress',
+    dueDate: '2026-09-05',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'act_6',
+    title: 'Configure Prometheus alerting rules for MQTT broker packet drops',
+    notes: 'Trigger alert whenever MQTT message drop rate exceeds 0.05% over 5-minute rolling window.',
+    ownerId: 'user_3',
+    workingAreaId: 'wa_2',
+    priority: 'medium',
     status: 'completed',
-  },
-  {
-    id: 'ms-5',
-    projectId: 'proj-2',
-    name: 'Demand-Responsive Dispatch Benchmark vs Static Baseline',
-    targetDate: new Date('2026-08-30'),
-    status: 'delayed',
-    description: 'Pending resolution of simulator deadlocks under peak passenger surge.',
-  },
-  {
-    id: 'ms-6',
-    projectId: 'proj-2',
-    name: 'Hardware-in-the-Loop Test on Physical Shuttle Testbed',
-    targetDate: new Date('2026-12-10'),
-    status: 'upcoming',
-  },
-  {
-    id: 'ms-7',
-    projectId: 'proj-3',
-    name: 'FPGA Bitstream Synthesis for PointNet Architecture',
-    targetDate: new Date('2026-06-15'),
-    status: 'completed',
-  },
-  {
-    id: 'ms-8',
-    projectId: 'proj-3',
-    name: 'PCIe Gen4 Driver & Host Interface Verification',
-    targetDate: new Date('2026-08-20'),
-    status: 'delayed',
-    description: 'Blocked on vendor toolchain licensing glitch and memory timing closure.',
-  },
-  {
-    id: 'ms-9',
-    projectId: 'proj-3',
-    name: 'Live On-Vehicle Test of 120 FPS 64-Beam LiDAR Processing',
-    targetDate: new Date('2026-10-15'),
-    status: 'upcoming',
+    dueDate: '2026-08-30',
+    createdBy: 'user_1',
   },
 ];
 
 const INITIAL_KPIS = [
   {
-    id: 'kpi-1',
-    projectId: 'proj-1',
-    name: 'Cycle Life Retention @ 45°C',
-    target: '> 80.0%',
-    current: '94.2%',
-    unit: '% retention',
+    id: 'kpi_1',
+    name: 'Autonomous Shuttle Telemetry Ingress Latency < 100ms',
+    description: 'Ensure end-to-end telemetry message propagation from on-vehicle edge sensors to cloud dashboard.',
+    targetOutcome: 'p99 latency under 100ms at 1,000 req/sec',
+    unit: 'ms',
+    ownerId: 'user_3',
     status: 'on_track',
-    notes: 'Exceeding target degradation curves after 500 hours continuous cycling.',
+    createdBy: 'user_1',
   },
   {
-    id: 'kpi-2',
-    projectId: 'proj-1',
-    name: 'Fast Charge C-Rate Limit',
-    target: '4.0 C',
-    current: '3.2 C',
-    unit: 'C-rate',
+    id: 'kpi_2',
+    name: 'Multi-Sensor Perception 3D Detection Accuracy >= 92%',
+    description: 'Verify pedestrian and cyclist detection across daylight, heavy rain, and dusk conditions in Singapore.',
+    targetOutcome: '92% mAP on Singapore Urban Dataset',
+    unit: '%',
+    ownerId: 'user_4',
+    status: 'on_track',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'kpi_3',
+    name: 'ASIL-D Level Fault Isolation & Thermal Runaway Mitigation',
+    description: 'Validate hardware shutdown mechanisms under battery pack temperature spikes exceeding 65°C.',
+    targetOutcome: 'ISO 26262 Stage 2 Safety Certification Pass',
+    unit: 'Audit Pass',
+    ownerId: 'user_2',
     status: 'at_risk',
-    notes: 'Thermal gradients at cell core limit sustained charging above 3.2 C without cooling enhancement.',
+    createdBy: 'user_1',
+  },
+];
+
+const INITIAL_MILESTONES = [
+  {
+    id: 'ms_1',
+    kpiId: 'kpi_1',
+    name: 'Benchmarked Kafka Ingestion Buffer under Synthetic Load',
+    description: 'Simulated 50 connected shuttle sensor streams producing 2,000 msg/sec.',
+    workingAreaId: 'wa_2',
+    ownerId: 'user_3',
+    targetDate: '2026-07-31',
+    status: 'completed',
+    createdBy: 'user_1',
   },
   {
-    id: 'kpi-3',
-    projectId: 'proj-2',
-    name: 'Peak Passenger Wait Time',
-    target: '< 4.0 min',
-    current: '3.8 min',
-    unit: 'minutes',
-    status: 'on_track',
-    notes: 'Synthetic Jurong Island peak hour simulation baseline met.',
+    id: 'ms_2',
+    kpiId: 'kpi_1',
+    name: 'MQTT-SN Edge Gateway Protobuf Serialization Implementation',
+    description: 'Reduced payload byte size by 68% compared to plain JSON payloads.',
+    workingAreaId: 'wa_2',
+    ownerId: 'user_3',
+    targetDate: '2026-08-15',
+    status: 'completed',
+    createdBy: 'user_1',
   },
   {
-    id: 'kpi-4',
-    projectId: 'proj-2',
-    name: 'Fleet Empty Travel Ratio',
-    target: '< 15.0%',
-    current: '19.4%',
-    unit: '% of fleet km',
-    status: 'at_risk',
-    notes: 'Rebalancing heuristic currently sends too many empty shuttles across depot boundaries.',
+    id: 'ms_3',
+    kpiId: 'kpi_1',
+    name: 'Global Time-Synchronization & Chrony NTP Edge Deployment',
+    description: 'Align edge sensor timestamps within 2ms clock skew across fleet nodes.',
+    workingAreaId: 'wa_2',
+    ownerId: 'user_3',
+    targetDate: '2026-09-15',
+    status: 'in_progress',
+    createdBy: 'user_1',
   },
   {
-    id: 'kpi-5',
-    projectId: 'proj-3',
-    name: 'LiDAR Processing Frame Rate',
-    target: '> 100 FPS',
-    current: '128 FPS',
-    unit: 'frames/sec',
-    status: 'on_track',
-    notes: 'PointNet hardware pipeline easily reaches 128 FPS on test bitstream.',
+    id: 'ms_4',
+    kpiId: 'kpi_1',
+    name: 'Full Fleet Live Ingress Stress Test at NTU Campus Pilot',
+    description: 'Live field deployment tracking 6 operational shuttles concurrently.',
+    workingAreaId: 'wa_5',
+    ownerId: 'user_3',
+    targetDate: '2026-10-30',
+    status: 'upcoming',
+    createdBy: 'user_1',
   },
   {
-    id: 'kpi-6',
-    projectId: 'proj-3',
-    name: 'PCIe Host Throughput',
-    target: '12.0 GB/s',
-    current: '4.8 GB/s',
-    unit: 'GB/s',
+    id: 'ms_5',
+    kpiId: 'kpi_2',
+    name: 'Rain Filter Synthetic Data Augmentation Pipeline',
+    description: 'Trained model on 12,000 augmented tropical downpour frames.',
+    workingAreaId: 'wa_3',
+    ownerId: 'user_4',
+    targetDate: '2026-08-20',
+    status: 'completed',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'ms_6',
+    kpiId: 'kpi_2',
+    name: 'TensorRT INT8 Quantization on Jetson Orin Platform',
+    description: 'Maintain > 30 FPS throughput with < 1.2% precision drop.',
+    workingAreaId: 'wa_1',
+    ownerId: 'user_5',
+    targetDate: '2026-09-20',
+    status: 'in_progress',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'ms_7',
+    kpiId: 'kpi_2',
+    name: 'Dual LiDAR Point-Cloud Spatial Alignment Calibration',
+    description: 'Extrinsic calibration routine between 128-beam top LiDAR and front solid-state LiDAR.',
+    workingAreaId: 'wa_3',
+    ownerId: 'user_4',
+    targetDate: '2026-10-15',
     status: 'blocked',
-    notes: 'PHY timing violation at 250 MHz prevents full Gen4 x8 bandwidth.',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'ms_8',
+    kpiId: 'kpi_3',
+    name: 'Isolated CAN Transceiver Fault Injection Testing',
+    description: 'Injected bus-off conditions and validated automatic 50ms bus reset.',
+    workingAreaId: 'wa_1',
+    ownerId: 'user_2',
+    targetDate: '2026-08-25',
+    status: 'completed',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'ms_9',
+    kpiId: 'kpi_3',
+    name: 'Emergency Thermal Cut-off Pyro-fuse Hardware Integration',
+    description: 'Hardware trip circuit validated in environmental chamber.',
+    workingAreaId: 'wa_4',
+    ownerId: 'user_2',
+    targetDate: '2026-09-28',
+    status: 'in_progress',
+    createdBy: 'user_1',
+  },
+  {
+    id: 'ms_10',
+    kpiId: 'kpi_3',
+    name: 'Third-Party TÜV SÜD Functional Safety Pre-Assessment',
+    description: 'Formal documentation review and test rig audit.',
+    workingAreaId: 'wa_4',
+    ownerId: 'user_1',
+    targetDate: '2026-11-15',
+    status: 'upcoming',
+    createdBy: 'user_1',
   },
 ];
 
-const INITIAL_FOLDERS = [
+const INITIAL_CALENDAR_CATEGORIES = [
+  { id: 'cat_1', name: 'Project Milestone / Review', colour: '#2563EB', isActive: true, createdBy: 'user_1' },
+  { id: 'cat_2', name: 'Technical Demo & Field Test', colour: '#16A34A', isActive: true, createdBy: 'user_1' },
+  { id: 'cat_3', name: 'Stakeholder / LTA Briefing', colour: '#9333EA', isActive: true, createdBy: 'user_1' },
+  { id: 'cat_4', name: 'Hardware Lab Maintenance', colour: '#D97706', isActive: true, createdBy: 'user_1' },
+  { id: 'cat_5', name: 'Safety & Compliance Audit', colour: '#DC2626', isActive: true, createdBy: 'user_1' },
+];
+
+const INITIAL_CALENDAR_EVENTS = [
   {
-    id: 'f-1',
-    name: 'Architecture & Schematics',
-    projectId: 'proj-1',
-    parentId: null,
-    createdBy: 'user-1',
-    createdAt: new Date('2026-08-01T10:00:00.000Z'),
+    id: 'evt_1',
+    title: 'Sprint Demo & Architecture Review — Ingress v2',
+    categoryId: 'cat_1',
+    startAt: '2026-09-04T10:00:00Z',
+    endAt: '2026-09-04T11:30:00Z',
+    allDay: false,
+    location: 'CREATE Tower Level 10, Seminar Room B',
+    meetingUrl: 'https://tum-conf.zoom.us/j/9843210456',
+    description: 'Demonstrating protobuf serialization benchmarks and MQTT broker failover testing.',
+    participantIds: ['user_1', 'user_2', 'user_3', 'user_4', 'user_5'],
+    createdBy: 'user_1',
   },
   {
-    id: 'f-2',
-    name: 'Test Logs & Datasets',
-    projectId: 'proj-1',
-    parentId: null,
-    createdBy: 'user-2',
-    createdAt: new Date('2026-08-05T12:00:00.000Z'),
+    id: 'evt_2',
+    title: 'NTU Campus Shuttle Field Pilot Dry-Run',
+    categoryId: 'cat_2',
+    startAt: '2026-09-08T09:00:00Z',
+    endAt: '2026-09-08T16:00:00Z',
+    allDay: false,
+    location: 'NTU North Spine Bus Loop',
+    description: 'Full live test with sensor calibration rig and real-time telemetry streaming.',
+    participantIds: ['user_1', 'user_2', 'user_3', 'user_5'],
+    createdBy: 'user_1',
   },
   {
-    id: 'f-3',
-    name: 'Simulation Scripts',
-    projectId: 'proj-2',
-    parentId: null,
-    createdBy: 'user-3',
-    createdAt: new Date('2026-08-10T09:00:00.000Z'),
+    id: 'evt_3',
+    title: 'Quarterly Progress Meeting with Singapore LTA',
+    categoryId: 'cat_3',
+    startAt: '2026-09-12T14:00:00Z',
+    endAt: '2026-09-12T15:30:00Z',
+    allDay: false,
+    location: 'LTA Headquarters, Hampshire Road',
+    description: 'Presenting KPI outcome metrics and safety test results for phase 2 permit.',
+    participantIds: ['user_1', 'user_2'],
+    createdBy: 'user_1',
   },
   {
-    id: 'f-4',
-    name: 'FPGA Bitstreams & RTL',
-    projectId: 'proj-3',
-    parentId: null,
-    createdBy: 'user-5',
-    createdAt: new Date('2026-08-12T14:00:00.000Z'),
-  },
-  {
-    id: 'f-5',
-    name: 'General Lab Protocols',
-    projectId: null,
-    parentId: null,
-    createdBy: 'user-1',
-    createdAt: new Date('2026-08-01T08:00:00.000Z'),
+    id: 'evt_4',
+    title: 'Safety Interlock & Pyro-fuse Lab Inspection',
+    categoryId: 'cat_5',
+    startAt: '2026-09-16T11:00:00Z',
+    endAt: '2026-09-16T12:30:00Z',
+    allDay: false,
+    location: 'CREATE Tower Environmental Chamber Lab',
+    description: 'Testing high-voltage isolation under simulated thermal runaway triggers.',
+    participantIds: ['user_1', 'user_2', 'user_5'],
+    createdBy: 'user_2',
   },
 ];
 
-const INITIAL_DOCUMENTS = [
+const INITIAL_QUESTIONS = [
   {
-    id: 'doc-1',
-    name: 'Solid_State_Cell_Thermal_Degradation_Report.pdf',
-    size: 2450000,
-    mimeType: 'application/pdf',
-    url: 'https://nas.internal.tum-create/battery/run_45c_report.pdf',
-    projectId: 'proj-1',
-    folderId: 'f-2',
-    uploadedBy: 'user-2',
-    tags: ['battery', 'degradation', 'lab-report'],
-    description: 'Comprehensive 500-hour thermal degradation analysis and impedance spectroscopy plots.',
-    createdAt: new Date('2026-08-25T16:35:00.000Z'),
+    id: 'q_1',
+    title: 'What is the approved baud rate for CAN-FD transceivers on the Orin carrier board?',
+    details: 'We are observing occasional frame error flags when switching from 500kbps arbitration phase to 2Mbps data phase. Do we have 120-ohm termination on both ends of the test harness?',
+    askerId: 'user_5',
+    workingAreaId: 'wa_1',
+    actionId: 'act_1',
+    milestoneId: 'ms_6',
+    priority: 'high',
+    status: 'answered',
+    acceptedAnswerId: 'ans_1',
   },
   {
-    id: 'doc-2',
-    name: 'Battery_Pack_Thermal_Simulation_Mesh.step',
-    size: 18400000,
-    mimeType: 'application/step',
-    url: 'https://nas.internal.tum-create/battery/pack_mesh.step',
-    projectId: 'proj-1',
-    folderId: 'f-1',
-    uploadedBy: 'user-1',
-    tags: ['cad', 'thermal', 'mesh'],
-    description: '3D CAD geometry for ANSYS Fluent cooling channel fluid-structure interaction analysis.',
-    createdAt: new Date('2026-08-18T10:15:00.000Z'),
+    id: 'q_2',
+    title: 'Replacement 6mm wide-angle lenses delayed in customs — alternative supplier options?',
+    details: 'The optics vendor shipment is held up in customs until Sept 10. Does any lab in CREATE have compatible M12 mount 6mm lenses for Test Rig Alpha calibration?',
+    askerId: 'user_4',
+    workingAreaId: 'wa_3',
+    actionId: 'act_3',
+    priority: 'urgent',
+    status: 'open',
   },
   {
-    id: 'doc-3',
-    name: 'Dynamic_Fleet_Dispatch_Benchmark_Matrix.xlsx',
-    size: 840000,
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    url: 'https://nas.internal.tum-create/fleet/dispatch_matrix.xlsx',
-    projectId: 'proj-2',
-    folderId: 'f-3',
-    uploadedBy: 'user-4',
-    tags: ['dispatch', 'simulation', 'excel'],
-    description: 'Raw performance data comparing dynamic rebalancing vs static hub-and-spoke routes.',
-    createdAt: new Date('2026-08-24T15:20:00.000Z'),
-  },
-  {
-    id: 'doc-4',
-    name: 'PointNet_FPGA_Top_Level_Architecture.pdf',
-    size: 4200000,
-    mimeType: 'application/pdf',
-    url: 'https://nas.internal.tum-create/fpga/pointnet_arch.pdf',
-    projectId: 'proj-3',
-    folderId: 'f-4',
-    uploadedBy: 'user-5',
-    tags: ['fpga', 'architecture', 'spec'],
-    description: 'Block diagram, pipeline register staging, and PCIe AXI-Stream memory map specification.',
-    createdAt: new Date('2026-08-22T09:40:00.000Z'),
-  },
-  {
-    id: 'doc-5',
-    name: 'TUMCREATE_Lab_Safety_and_Laser_Protocols.pdf',
-    size: 1150000,
-    mimeType: 'application/pdf',
-    url: 'https://nas.internal.tum-create/safety/laser_protocols.pdf',
-    projectId: null,
-    folderId: 'f-5',
-    uploadedBy: 'user-1',
-    tags: ['safety', 'protocols', 'guidelines'],
-    description: 'Standard operating procedure for Class 4 LiDAR testing and high-voltage battery test benches.',
-    createdAt: new Date('2026-08-02T11:00:00.000Z'),
+    id: 'q_3',
+    title: 'Should time-series data retention be set to 90 days or 180 days for LTA compliance?',
+    details: 'According to the revised TR68 autonomous vehicle technical reference, raw CAN logs need to be archived for at least 180 days. Should we provision secondary cold storage in AWS S3 Glacier?',
+    askerId: 'user_3',
+    workingAreaId: 'wa_2',
+    actionId: 'act_2',
+    priority: 'medium',
+    status: 'in_discussion',
   },
 ];
 
-const INITIAL_UPDATES = [
+const INITIAL_QUESTION_ANSWERS = [
   {
-    id: 'upd-1',
-    authorId: 'user-2',
-    projectId: 'proj-1',
-    text: 'Completed 500-hour thermal degradation run at 45°C. The capacity retention is 94.2%, which is 2.1% higher than anticipated by the Arrhenius baseline. Attached the official research degradation report.',
-    updateType: 'completed',
-    visibility: 'project',
-    tags: ['battery', 'thermal', 'lab-results'],
-    links: [{ title: 'Thermal Test Summary Sheet', url: 'https://nas.internal.tum-create/battery/run_45c_0500.xlsx' }],
-    documentIds: ['doc-1'],
-    signals: [
-      {
-        id: 'sig-1',
-        userId: 'user-1',
-        type: 'kudos',
-        note: 'Excellent result. Exceeds the grant milestone benchmark.',
-        createdAt: new Date('2026-08-25T17:00:00.000Z')
-      }
-    ],
-    createdAt: new Date('2026-08-25T16:30:00.000Z'),
-    updatedAt: new Date('2026-08-25T16:30:00.000Z'),
+    id: 'ans_1',
+    questionId: 'q_1',
+    authorId: 'user_2',
+    body: 'We have standard 120-ohm split termination on the carrier board, but please verify jumper J14 is bridged on your test bench harness to activate the end-of-line resistor.',
+    isAccepted: true,
   },
   {
-    id: 'upd-2',
-    authorId: 'user-5',
-    projectId: 'proj-3',
-    text: 'BLOCKED: Encountering timing violations on the PCIe Gen4 PHY core at 250 MHz during place-and-route. Need to consult hardware vendor or restructure the pipeline registers before synthesis will pass.',
-    updateType: 'blocked',
-    visibility: 'project',
-    tags: ['fpga', 'hardware', 'blocker', 'pcie'],
-    documentIds: ['doc-4'],
-    signals: [
-      {
-        id: 'sig-2',
-        userId: 'user-4',
-        type: 'offer_help',
-        note: 'I have the Xilinx license patch & timing closure constraints script. Let us sync at Level 11 lab!',
-        createdAt: new Date('2026-08-26T09:00:00.000Z')
-      }
-    ],
-    createdAt: new Date('2026-08-26T08:45:00.000Z'),
-    updatedAt: new Date('2026-08-26T08:45:00.000Z'),
+    id: 'ans_2',
+    questionId: 'q_3',
+    authorId: 'user_1',
+    body: 'Yes, provision S3 Glacier lifecycle rules to move raw packets after 30 days to cold archive for 180 days total retention.',
+    isAccepted: false,
+  },
+];
+
+const INITIAL_NOTIFICATIONS = [
+  {
+    id: 'notif_1',
+    recipientId: 'user_1',
+    type: 'question_asked',
+    title: 'New Blocker Question: Optics shipment delay',
+    body: 'Aisha Al-Mansoor flagged an urgent blocker regarding 6mm replacement lenses for calibration.',
+    targetType: 'question',
+    targetId: 'q_2',
+    isRead: false,
   },
   {
-    id: 'upd-8',
-    authorId: 'user-4',
-    projectId: 'proj-2',
-    text: 'BLOCKED: High memory consumption in the multi-agent microscopic traffic simulator when running full-island Singapore mesh with > 50,000 agents simultaneously.',
-    updateType: 'blocked',
-    visibility: 'project',
-    tags: ['simulator', 'memory', 'performance'],
-    isResolved: true,
-    resolvedAt: new Date('2026-08-27T10:00:00.000Z'),
-    resolvedById: 'user-3',
-    resolutionNote: 'Refactored vehicle state representations into flat TypedArrays and added spatial quadtree bounding boxes. Simulation now runs with 85k agents at 4.2x real-time.',
-    signals: [],
-    createdAt: new Date('2026-08-26T14:00:00.000Z'),
-    updatedAt: new Date('2026-08-27T10:00:00.000Z'),
-  },
-  {
-    id: 'upd-3',
-    authorId: 'user-4',
-    projectId: 'proj-2',
-    text: 'Working on refining the dynamic re-balancing heuristic in our dispatch loop. Testing whether prioritizing charging depot proximity reduces passenger wait times by > 12% in synthetic Jurong Island traffic.',
-    updateType: 'working_on',
-    visibility: 'project',
-    tags: ['dispatch', 'algorithm', 'simulation'],
-    documentIds: ['doc-3'],
-    signals: [],
-    createdAt: new Date('2026-08-26T09:15:00.000Z'),
-    updatedAt: new Date('2026-08-26T09:15:00.000Z'),
-  },
-  {
-    id: 'upd-4',
-    authorId: 'user-1',
-    projectId: 'proj-1',
-    text: 'Decided to adopt the dual-foil electrochemical model for our second journal paper rather than pure empirical equivalent circuits. This aligns better with the experimental impedance spectroscopy data from NTU collaborators.',
-    updateType: 'decision',
-    visibility: 'organisation',
-    tags: ['architecture', 'publication', 'methodology'],
-    signals: [],
-    createdAt: new Date('2026-08-24T14:10:00.000Z'),
-    updatedAt: new Date('2026-08-24T14:10:00.000Z'),
-  },
-  {
-    id: 'upd-5',
-    authorId: 'user-3',
-    projectId: null,
-    text: 'Exciting news: TUMCREATE is hosting the Autonomous Mobility Workshop on October 14th! If anyone has recent simulation or hardware demos to showcase, please ping me by next Friday.',
-    updateType: 'opportunity',
-    visibility: 'organisation',
-    tags: ['event', 'collaboration', 'workshop'],
-    signals: [],
-    createdAt: new Date('2026-08-23T11:00:00.000Z'),
-    updatedAt: new Date('2026-08-23T11:00:00.000Z'),
-  },
-  {
-    id: 'upd-6',
-    authorId: 'user-2',
-    projectId: 'proj-1',
-    text: 'Draft notes on electrolyte additive performance under pulsed charge rates. Keeping this private while verifying calibration curves.',
-    updateType: 'working_on',
-    visibility: 'private_draft',
-    tags: ['draft', 'chemistry'],
-    signals: [],
-    createdAt: new Date('2026-08-26T07:20:00.000Z'),
-    updatedAt: new Date('2026-08-26T07:20:00.000Z'),
-  },
-  {
-    id: 'upd-7',
-    authorId: 'user-1',
-    projectId: 'proj-4',
-    text: 'Confidential coordination note: The patent disclosure for the robotic pantograph connector latch has been reviewed by the TUM IP office. Scheduled call with the patent attorney on Thursday.',
-    updateType: 'general',
-    visibility: 'restricted',
-    restrictedUserIds: ['user-1', 'user-2'],
-    tags: ['patents', 'ip', 'restricted'],
-    signals: [],
-    createdAt: new Date('2026-08-25T11:00:00.000Z'),
-    updatedAt: new Date('2026-08-25T11:00:00.000Z'),
+    id: 'notif_2',
+    recipientId: 'user_2',
+    type: 'action_assigned',
+    title: 'Assigned Action: Flash and benchmark firmware v2.4',
+    body: 'Prof. Dr. Markus Bauer assigned you an urgent action on Jetson Orin Nano firmware.',
+    targetType: 'action',
+    targetId: 'act_1',
+    isRead: false,
   },
 ];
 
 const INITIAL_AUDIT_LOGS = [
   {
-    id: 'log-1',
-    actorId: 'user-1',
-    action: 'Created Milestone "Cell Level Degradation Curves"',
-    targetType: 'milestone',
-    targetId: 'ms-1',
-    timestamp: new Date('2026-08-20T08:30:00.000Z'),
-    details: 'Set target date to 2026-08-30 for Project Next-Gen Battery Degradation Modeling.',
-  },
-  {
-    id: 'log-2',
-    actorId: 'user-2',
-    action: 'Uploaded Document "Battery_Degradation_Lab_Test_Report_Aug2026.pdf"',
-    targetType: 'document',
-    targetId: 'doc-1',
-    timestamp: new Date('2026-08-25T16:35:00.000Z'),
-    details: 'Uploaded 2.4 MB PDF file into Research Papers & Reports folder.',
-  },
-  {
-    id: 'log-3',
-    actorId: 'user-3',
-    action: 'Updated Project Status to "At Risk"',
-    targetType: 'project',
-    targetId: 'proj-2',
-    timestamp: new Date('2026-08-26T08:15:00.000Z'),
-    details: 'Flagged fleet simulation memory leaks under multi-threaded congestion load.',
-  },
-  {
-    id: 'log-4',
-    actorId: 'user-6',
-    action: 'Assigned User Role "project_lead" to Dr. Markus Weber',
-    targetType: 'permission',
-    targetId: 'user-1',
-    timestamp: new Date('2026-08-01T09:00:00.000Z'),
-    details: 'Granted project lead privileges for battery systems research initiative.',
-  },
-  {
-    id: 'log-5',
-    actorId: 'user-5',
-    action: 'Updated KPI "Inference Latency Target" to "7.4 ms"',
+    id: 'log_1',
+    actorId: 'user_1',
+    action: 'created_kpi',
     targetType: 'kpi',
-    targetId: 'kpi-3',
-    timestamp: new Date('2026-08-26T10:45:00.000Z'),
-    details: 'Status changed from at_risk to on_track following systolic array pipelining.',
+    targetId: 'kpi_1',
+    details: 'Created KPI: Autonomous Shuttle Telemetry Ingress Latency < 100ms',
   },
   {
-    id: 'log-6',
-    actorId: 'user-4',
-    action: 'Published Activity Update with Type "blocked"',
-    targetType: 'update',
-    targetId: 'upd-4',
-    timestamp: new Date('2026-08-26T10:05:00.000Z'),
-    details: 'Flagged memory leak blocker on SUMO micro-simulation bridge.',
+    id: 'log_2',
+    actorId: 'user_3',
+    action: 'completed_milestone',
+    targetType: 'milestone',
+    targetId: 'ms_1',
+    details: 'Completed milestone: Benchmarked Kafka Ingestion Buffer under Synthetic Load',
+  },
+  {
+    id: 'log_3',
+    actorId: 'user_2',
+    action: 'answered_question',
+    targetType: 'question',
+    targetId: 'q_1',
+    details: 'Answered question regarding CAN-FD transceiver termination resistors',
   },
 ];
 
-async function seed() {
-  console.log('--- Seeding TUMCREATE Progress Database in Supabase ---');
+async function main() {
+  console.log('🌱 Starting TUMCREATE Progress PRD v7 database seed...');
 
-  // 1. Users
-  console.log(`1. Seeding ${INITIAL_USERS.length} users...`);
+  // 1. Clear existing PRD v7 data in reverse dependency order
+  console.log('🧹 Cleaning old records...');
+  await prisma.auditLog.deleteMany({});
+  await prisma.notification.deleteMany({});
+  await prisma.questionAnswer.deleteMany({});
+  await prisma.question.deleteMany({});
+  await prisma.calendarEvent.deleteMany({});
+  await prisma.calendarCategory.deleteMany({});
+  await prisma.milestone.deleteMany({});
+  await prisma.kPI.deleteMany({});
+  await prisma.actionItem.deleteMany({});
+  await prisma.workingArea.deleteMany({});
+  await prisma.user.deleteMany({});
+
+  // 2. Insert Users
+  console.log('👤 Seeding Users...');
   for (const u of INITIAL_USERS) {
-    await prisma.user.upsert({
-      where: { email: u.email },
-      update: {
-        name: u.name,
-        email: u.email,
-        institutionalId: u.institutionalId,
-        role: u.role,
-        title: u.title,
-        avatarUrl: u.avatarUrl,
-        bio: u.bio,
-        skills: u.skills,
-        location: u.location,
-      },
-      create: {
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        institutionalId: u.institutionalId,
-        role: u.role,
-        title: u.title,
-        avatarUrl: u.avatarUrl,
-        bio: u.bio,
-        skills: u.skills,
-        location: u.location,
-      },
-    });
+    await prisma.user.create({ data: u });
   }
 
-  // 2. Projects & Memberships
-  console.log(`2. Seeding ${INITIAL_PROJECTS.length} projects & memberships...`);
-  for (const p of INITIAL_PROJECTS) {
-    await prisma.project.upsert({
-      where: { id: p.id },
-      update: {
-        name: p.name,
-        description: p.description,
-        leadId: p.leadId,
-        status: p.status,
-        startDate: p.startDate,
-        targetEndDate: p.targetEndDate,
-      },
-      create: {
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        leadId: p.leadId,
-        status: p.status,
-        startDate: p.startDate,
-        targetEndDate: p.targetEndDate,
-      },
-    });
-
-    // Memberships
-    for (const memberId of p.memberIds) {
-      await prisma.projectMembership.upsert({
-        where: {
-          userId_projectId: {
-            userId: memberId,
-            projectId: p.id,
-          },
-        },
-        update: {
-          role: memberId === p.leadId ? 'project_lead' : 'member',
-        },
-        create: {
-          userId: memberId,
-          projectId: p.id,
-          role: memberId === p.leadId ? 'project_lead' : 'member',
-        },
-      });
-    }
+  // 3. Insert Working Areas
+  console.log('🏷️ Seeding Working Areas...');
+  for (const wa of INITIAL_WORKING_AREAS) {
+    await prisma.workingArea.create({ data: wa });
   }
 
-  // 3. Milestones
-  console.log(`3. Seeding ${INITIAL_MILESTONES.length} milestones...`);
-  for (const m of INITIAL_MILESTONES) {
-    await prisma.milestone.upsert({
-      where: { id: m.id },
-      update: {
-        projectId: m.projectId,
-        name: m.name,
-        targetDate: m.targetDate,
-        status: m.status,
-        description: m.description,
-      },
-      create: {
-        id: m.id,
-        projectId: m.projectId,
-        name: m.name,
-        targetDate: m.targetDate,
-        status: m.status,
-        description: m.description,
-      },
-    });
+  // 4. Insert Action Items
+  console.log('📋 Seeding Action Items...');
+  for (const act of INITIAL_ACTIONS) {
+    await prisma.actionItem.create({ data: act });
   }
 
-  // 4. KPIs
-  console.log(`4. Seeding ${INITIAL_KPIS.length} KPIs...`);
-  for (const k of INITIAL_KPIS) {
-    await prisma.projectKPI.upsert({
-      where: { id: k.id },
-      update: {
-        projectId: k.projectId,
-        name: k.name,
-        target: k.target,
-        current: k.current,
-        unit: k.unit,
-        status: k.status,
-        notes: k.notes,
-      },
-      create: {
-        id: k.id,
-        projectId: k.projectId,
-        name: k.name,
-        target: k.target,
-        current: k.current,
-        unit: k.unit,
-        status: k.status,
-        notes: k.notes,
-      },
-    });
+  // 5. Insert KPIs
+  console.log('🎯 Seeding KPIs...');
+  for (const kpi of INITIAL_KPIS) {
+    await prisma.kPI.create({ data: kpi });
   }
 
-  // 5. Folders
-  console.log(`5. Seeding ${INITIAL_FOLDERS.length} folders...`);
-  for (const f of INITIAL_FOLDERS) {
-    await prisma.folder.upsert({
-      where: { id: f.id },
-      update: {
-        name: f.name,
-        projectId: f.projectId,
-        parentId: f.parentId,
-        createdBy: f.createdBy,
-        createdAt: f.createdAt,
-      },
-      create: {
-        id: f.id,
-        name: f.name,
-        projectId: f.projectId,
-        parentId: f.parentId,
-        createdBy: f.createdBy,
-        createdAt: f.createdAt,
-      },
-    });
+  // 6. Insert Milestones
+  console.log('🚩 Seeding Milestones...');
+  for (const ms of INITIAL_MILESTONES) {
+    await prisma.milestone.create({ data: ms });
   }
 
-  // 6. Documents
-  console.log(`6. Seeding ${INITIAL_DOCUMENTS.length} documents...`);
-  for (const d of INITIAL_DOCUMENTS) {
-    await prisma.document.upsert({
-      where: { id: d.id },
-      update: {
-        name: d.name,
-        size: d.size,
-        mimeType: d.mimeType,
-        url: d.url,
-        projectId: d.projectId,
-        folderId: d.folderId,
-        uploadedBy: d.uploadedBy,
-        tags: d.tags,
-        description: d.description,
-        createdAt: d.createdAt,
-      },
-      create: {
-        id: d.id,
-        name: d.name,
-        size: d.size,
-        mimeType: d.mimeType,
-        url: d.url,
-        projectId: d.projectId,
-        folderId: d.folderId,
-        uploadedBy: d.uploadedBy,
-        tags: d.tags,
-        description: d.description,
-        createdAt: d.createdAt,
-      },
-    });
+  // 7. Insert Calendar Categories & Events
+  console.log('📅 Seeding Calendar Categories & Events...');
+  for (const cat of INITIAL_CALENDAR_CATEGORIES) {
+    await prisma.calendarCategory.create({ data: cat });
+  }
+  for (const evt of INITIAL_CALENDAR_EVENTS) {
+    await prisma.calendarEvent.create({ data: evt });
   }
 
-  // 7. Updates & Signals & Audience
-  console.log(`7. Seeding ${INITIAL_UPDATES.length} updates...`);
-  for (const u of INITIAL_UPDATES) {
-    await prisma.update.upsert({
-      where: { id: u.id },
-      update: {
-        authorId: u.authorId,
-        projectId: u.projectId,
-        text: u.text,
-        updateType: u.updateType,
-        visibility: u.visibility,
-        tags: u.tags,
-        links: u.links || [],
-        isResolved: u.isResolved || false,
-        resolvedAt: u.resolvedAt,
-        resolvedById: u.resolvedById,
-        resolutionNote: u.resolutionNote,
-        createdAt: u.createdAt,
-        updatedAt: u.updatedAt,
-      },
-      create: {
-        id: u.id,
-        authorId: u.authorId,
-        projectId: u.projectId,
-        text: u.text,
-        updateType: u.updateType,
-        visibility: u.visibility,
-        tags: u.tags,
-        links: u.links || [],
-        isResolved: u.isResolved || false,
-        resolvedAt: u.resolvedAt,
-        resolvedById: u.resolvedById,
-        resolutionNote: u.resolutionNote,
-        createdAt: u.createdAt,
-        updatedAt: u.updatedAt,
-      },
-    });
-
-    // Signals
-    if (u.signals && u.signals.length > 0) {
-      for (const s of u.signals) {
-        await prisma.collaborationSignal.upsert({
-          where: { id: s.id },
-          update: {
-            updateId: u.id,
-            userId: s.userId,
-            type: s.type,
-            note: s.note,
-            createdAt: s.createdAt,
-          },
-          create: {
-            id: s.id,
-            updateId: u.id,
-            userId: s.userId,
-            type: s.type,
-            note: s.note,
-            createdAt: s.createdAt,
-          },
-        });
-      }
-    }
-
-    // Restricted Audience
-    if (u.restrictedUserIds && u.restrictedUserIds.length > 0) {
-      for (const audUserId of u.restrictedUserIds) {
-        await prisma.updateAudience.upsert({
-          where: {
-            updateId_userId: {
-              updateId: u.id,
-              userId: audUserId,
-            },
-          },
-          update: {},
-          create: {
-            updateId: u.id,
-            userId: audUserId,
-          },
-        });
-      }
-    }
-
-    // Document links
-    if (u.documentIds && u.documentIds.length > 0) {
-      for (const docId of u.documentIds) {
-        await prisma.updateDocument.upsert({
-          where: {
-            updateId_documentId: {
-              updateId: u.id,
-              documentId: docId,
-            },
-          },
-          update: {},
-          create: {
-            updateId: u.id,
-            documentId: docId,
-          },
-        });
-      }
-    }
+  // 8. Insert Questions & Answers
+  console.log('❓ Seeding Questions & Answers...');
+  for (const q of INITIAL_QUESTIONS) {
+    await prisma.question.create({ data: q });
+  }
+  for (const ans of INITIAL_QUESTION_ANSWERS) {
+    await prisma.questionAnswer.create({ data: ans });
   }
 
-  // 8. Audit Logs
-  console.log(`8. Seeding ${INITIAL_AUDIT_LOGS.length} audit logs...`);
+  // 9. Insert Notifications & Audit Logs
+  console.log('🔔 Seeding Notifications & Audit Logs...');
+  for (const notif of INITIAL_NOTIFICATIONS) {
+    await prisma.notification.create({ data: notif });
+  }
   for (const log of INITIAL_AUDIT_LOGS) {
-    await prisma.auditLog.upsert({
-      where: { id: log.id },
-      update: {
-        actorId: log.actorId,
-        action: log.action,
-        targetType: log.targetType,
-        targetId: log.targetId,
-        details: log.details,
-        timestamp: log.timestamp,
-      },
-      create: {
-        id: log.id,
-        actorId: log.actorId,
-        action: log.action,
-        targetType: log.targetType,
-        targetId: log.targetId,
-        details: log.details,
-        timestamp: log.timestamp,
-      },
-    });
+    await prisma.auditLog.create({ data: log });
   }
 
-  console.log('✅ Supabase database successfully seeded with all initial data!');
+  console.log('✅ PRD v7 Database seeding completed successfully!');
 }
 
-seed()
-  .catch((err) => {
-    console.error('❌ Error during seeding:', err);
+main()
+  .catch((e) => {
+    console.error('❌ Seeding failed:', e);
     process.exit(1);
   })
   .finally(async () => {

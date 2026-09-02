@@ -33,10 +33,31 @@ export async function GET() {
       SELECT NOW() as current_time, VERSION() as version;
     `;
 
-    // Query table counts
-    const [userCount, projectCount] = await Promise.all([
+    // Query table counts for PRD v7 entities
+    const [
+      userCount,
+      workingAreaCount,
+      actionCount,
+      kpiCount,
+      milestoneCount,
+      categoryCount,
+      eventCount,
+      questionCount,
+      answerCount,
+      notificationCount,
+      auditLogCount,
+    ] = await Promise.all([
       prisma.user.count().catch(() => 0),
-      prisma.project.count().catch(() => 0),
+      prisma.workingArea.count().catch(() => 0),
+      prisma.actionItem.count().catch(() => 0),
+      prisma.kPI.count().catch(() => 0),
+      prisma.milestone.count().catch(() => 0),
+      prisma.calendarCategory.count().catch(() => 0),
+      prisma.calendarEvent.count().catch(() => 0),
+      prisma.question.count().catch(() => 0),
+      prisma.questionAnswer.count().catch(() => 0),
+      prisma.notification.count().catch(() => 0),
+      prisma.auditLog.count().catch(() => 0),
     ]);
 
     const latencyMs = Date.now() - start;
@@ -44,7 +65,7 @@ export async function GET() {
     return NextResponse.json({
       status: 'success',
       connected: true,
-      message: 'Successfully connected to Supabase database!',
+      message: 'Successfully connected to Supabase database (PRD v7)!',
       latencyMs: `${latencyMs}ms`,
       environment: vercelEnv,
       isVercel,
@@ -54,10 +75,20 @@ export async function GET() {
         serverVersion: result[0]?.version?.split(' ')?.[0] || 'PostgreSQL',
         tables: {
           users: userCount,
-          projects: projectCount,
+          workingAreas: workingAreaCount,
+          actions: actionCount,
+          kpis: kpiCount,
+          milestones: milestoneCount,
+          calendarCategories: categoryCount,
+          events: eventCount,
+          questions: questionCount,
+          questionAnswers: answerCount,
+          notifications: notificationCount,
+          auditLogs: auditLogCount,
         }
       }
     }, { status: 200 });
+
   } catch (error: any) {
     const latencyMs = Date.now() - start;
     return NextResponse.json({

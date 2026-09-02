@@ -8,23 +8,29 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const projectId = searchParams.get('projectId');
+    const kpiId = searchParams.get('kpiId');
 
     const where: any = {};
-    if (projectId) where.projectId = projectId;
+    if (kpiId) where.kpiId = kpiId;
 
     const milestones = await prisma.milestone.findMany({
       where,
-      orderBy: { targetDate: 'asc' },
+      orderBy: { createdAt: 'asc' },
     });
 
-    const formatted = milestones.map(m => ({
+    const formatted = milestones.map((m) => ({
       id: m.id,
-      projectId: m.projectId,
+      kpiId: m.kpiId,
       name: m.name,
-      targetDate: m.targetDate.toISOString().split('T')[0],
-      status: m.status,
       description: m.description || undefined,
+      workingAreaId: m.workingAreaId || undefined,
+      ownerId: m.ownerId || undefined,
+      targetDate: m.targetDate || undefined,
+      status: m.status,
+      createdBy: m.createdBy,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+      completedAt: m.completedAt ? m.completedAt.toISOString() : undefined,
     }));
 
     return NextResponse.json({ success: true, data: formatted });
@@ -37,33 +43,52 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, projectId, name, targetDate, status, description } = body;
+    const {
+      id,
+      kpiId,
+      name,
+      description,
+      workingAreaId,
+      ownerId,
+      targetDate,
+      status,
+      createdBy,
+    } = body;
 
-    if (!projectId || !name || !targetDate) {
+    if (!kpiId || !name || !createdBy) {
       return NextResponse.json(
-        { success: false, error: 'Missing required fields: projectId, name, targetDate' },
+        { success: false, error: 'Missing required fields: kpiId, name, createdBy' },
         { status: 400 }
       );
     }
 
     const milestone = await prisma.milestone.create({
       data: {
-        id: id || `ms-${Date.now()}`,
-        projectId,
+        id: id || `ms_${Date.now()}`,
+        kpiId,
         name: name.trim(),
-        targetDate: new Date(targetDate),
-        status: (status as MilestoneStatus) || MilestoneStatus.upcoming,
         description: description ? description.trim() : null,
+        workingAreaId: workingAreaId || null,
+        ownerId: ownerId || null,
+        targetDate: targetDate || null,
+        status: (status as MilestoneStatus) || 'upcoming',
+        createdBy,
       },
     });
 
     const formatted = {
       id: milestone.id,
-      projectId: milestone.projectId,
+      kpiId: milestone.kpiId,
       name: milestone.name,
-      targetDate: milestone.targetDate.toISOString().split('T')[0],
-      status: milestone.status,
       description: milestone.description || undefined,
+      workingAreaId: milestone.workingAreaId || undefined,
+      ownerId: milestone.ownerId || undefined,
+      targetDate: milestone.targetDate || undefined,
+      status: milestone.status,
+      createdBy: milestone.createdBy,
+      createdAt: milestone.createdAt.toISOString(),
+      updatedAt: milestone.updatedAt.toISOString(),
+      completedAt: milestone.completedAt ? milestone.completedAt.toISOString() : undefined,
     };
 
     return NextResponse.json({ success: true, data: formatted }, { status: 201 });
@@ -72,3 +97,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+

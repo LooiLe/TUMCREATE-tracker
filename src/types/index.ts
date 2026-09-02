@@ -1,181 +1,306 @@
-export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'intern' | 'admin';
+export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'research_assistant';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  pi: 'PI',
+  pi: 'Principal Investigator (PI)',
   research_fellow: 'Research Fellow',
   research_engineer: 'Research Engineer',
-  intern: 'Intern',
-  admin: 'Administrator',
+  research_assistant: 'Research Assistant',
 };
 
-export type UpdateType = 
-  | 'working_on' 
-  | 'completed' 
-  | 'blocked' 
-  | 'decision' 
-  | 'opportunity' 
-  | 'general';
+export type AvailabilityStatus = 'active' | 'vacation' | 'sick' | 'away' | 'on_leave';
 
-export type VisibilityLevel = 
-  | 'private_draft' 
-  | 'project' 
-  | 'restricted' 
-  | 'organisation';
-
-export type ProjectStatus = 
-  | 'not_started' 
-  | 'on_track' 
-  | 'at_risk' 
-  | 'blocked' 
-  | 'completed' 
-  | 'on_hold';
-
-export type MilestoneStatus = 
-  | 'upcoming' 
-  | 'in_progress' 
-  | 'completed' 
-  | 'delayed';
+export const AVAILABILITY_LABELS: Record<AvailabilityStatus, { label: string; color: string; badgeClass: string }> = {
+  active: {
+    label: 'Active',
+    color: '#10B981',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  },
+  vacation: {
+    label: 'Vacation',
+    color: '#F59E0B',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+  },
+  sick: {
+    label: 'Sick Leave',
+    color: '#EF4444',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
+  },
+  away: {
+    label: 'Away / Off-site',
+    color: '#6366F1',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800',
+  },
+  on_leave: {
+    label: 'On Leave',
+    color: '#8B5CF6',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800',
+  },
+};
 
 export interface User {
   id: string;
   name: string;
   email: string;
-  institutionalId: string;
-  password?: string;
-  avatarUrl?: string;
   role: UserRole;
+  isAdministrator?: boolean;
+  availabilityStatus: AvailabilityStatus;
+  availabilityNote?: string;
+  returnDate?: string; // YYYY-MM-DD
+  avatarUrl?: string;
+  institutionalId?: string;
   title?: string;
+  location?: string;
   bio?: string;
   skills?: string[];
-  location?: string;
+  password?: string;
+  createdAt?: string;
 }
 
-export interface Project {
+export interface WorkingArea {
   id: string;
   name: string;
-  description: string;
-  leadId: string;
-  memberIds: string[];
-  status: ProjectStatus;
-  startDate: string;
-  targetEndDate?: string;
+  isActive: boolean;
+  displayOrder: number;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
 }
+
+export type ActionPriority = 'low' | 'medium' | 'high' | 'urgent';
+
+export const PRIORITY_CONFIG: Record<ActionPriority, { label: string; badgeClass: string; order: number }> = {
+  urgent: {
+    label: 'Urgent',
+    badgeClass: 'bg-red-100 text-red-800 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-800',
+    order: 1,
+  },
+  high: {
+    label: 'High',
+    badgeClass: 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-800',
+    order: 2,
+  },
+  medium: {
+    label: 'Medium',
+    badgeClass: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800',
+    order: 3,
+  },
+  low: {
+    label: 'Low',
+    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
+    order: 4,
+  },
+};
+
+export type ActionStatus = 'todo' | 'in_progress' | 'blocked' | 'completed';
+
+export const ACTION_STATUS_CONFIG: Record<ActionStatus, { label: string; badgeClass: string }> = {
+  todo: {
+    label: 'To Do',
+    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
+  },
+  in_progress: {
+    label: 'In Progress',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
+  },
+  blocked: {
+    label: 'Blocked',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
+  },
+  completed: {
+    label: 'Completed',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  },
+};
+
+export interface ActionItem {
+  id: string;
+  title: string;
+  notes?: string;
+  ownerId: string;
+  workingAreaId: string;
+  priority: ActionPriority;
+  status: ActionStatus;
+  dueDate?: string; // YYYY-MM-DD
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+}
+
+export type KPIStatus = 'not_started' | 'on_track' | 'at_risk' | 'completed';
+
+export const KPI_STATUS_CONFIG: Record<KPIStatus, { label: string; badgeClass: string }> = {
+  not_started: {
+    label: 'Not Started',
+    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
+  },
+  on_track: {
+    label: 'On Track',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  },
+  at_risk: {
+    label: 'At Risk',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+  },
+  completed: {
+    label: 'Completed',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
+  },
+};
+
+export interface KPI {
+  id: string;
+  name: string;
+  description?: string;
+  targetOutcome: string;
+  unit?: string;
+  ownerId?: string;
+  status: KPIStatus;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MilestoneStatus = 'upcoming' | 'in_progress' | 'blocked' | 'completed';
+
+export const MILESTONE_STATUS_CONFIG: Record<MilestoneStatus, { label: string; badgeClass: string }> = {
+  upcoming: {
+    label: 'Upcoming',
+    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
+  },
+  in_progress: {
+    label: 'In Progress',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
+  },
+  blocked: {
+    label: 'Blocked',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
+  },
+  completed: {
+    label: 'Completed',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  },
+};
 
 export interface Milestone {
   id: string;
-  projectId: string;
+  kpiId: string;
   name: string;
-  targetDate: string; // ISO date or YYYY-MM
-  status: MilestoneStatus;
   description?: string;
-}
-
-export interface UpdateLink {
-  title?: string;
-  url: string;
-}
-
-export type CollaborationSignalType = 'offer_help' | 'relevant_context' | 'milestone_linked' | 'kudos';
-
-export interface CollaborationSignal {
-  id: string;
-  updateId: string;
-  userId: string;
-  type: CollaborationSignalType;
-  note?: string;
-  createdAt: string;
-}
-
-export interface Update {
-  id: string;
-  authorId: string;
-  projectId?: string | null;
-  text: string;
-  updateType: UpdateType;
-  visibility: VisibilityLevel;
-  restrictedUserIds?: string[];
-  tags: string[];
-  links?: UpdateLink[];
-  documentIds?: string[];
-  signals?: CollaborationSignal[];
-  isResolved?: boolean;
-  resolvedAt?: string;
-  resolvedBy?: string;
-  resolutionNote?: string;
+  workingAreaId?: string;
+  ownerId?: string;
+  targetDate?: string; // YYYY-MM-DD
+  status: MilestoneStatus;
+  createdBy: string;
   createdAt: string;
   updatedAt: string;
+  completedAt?: string;
+}
+
+export interface CalendarCategory {
+  id: string;
+  name: string;
+  colour: string; // Hex color (e.g. #3B82F6)
+  isActive: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  categoryId: string;
+  startAt: string; // ISO String
+  endAt: string; // ISO String
+  allDay: boolean;
+  location?: string;
+  meetingUrl?: string;
+  description?: string;
+  participantIds: string[];
+  reminderAt?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type QuestionPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type QuestionStatus = 'open' | 'in_discussion' | 'answered' | 'resolved';
+
+export const QUESTION_STATUS_CONFIG: Record<QuestionStatus, { label: string; badgeClass: string }> = {
+  open: {
+    label: 'Open',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
+  },
+  in_discussion: {
+    label: 'In Discussion',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+  },
+  answered: {
+    label: 'Answered',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800',
+  },
+  resolved: {
+    label: 'Resolved',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  },
+};
+
+export interface Question {
+  id: string;
+  title: string;
+  details: string;
+  askerId: string;
+  workingAreaId?: string;
+  actionId?: string;
+  milestoneId?: string;
+  priority: QuestionPriority;
+  status: QuestionStatus;
+  acceptedAnswerId?: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string;
+}
+
+export interface QuestionAnswer {
+  id: string;
+  questionId: string;
+  authorId: string;
+  body: string;
+  isAccepted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NotificationType =
+  | 'assignment'
+  | 'status_change'
+  | 'blocker'
+  | 'answer'
+  | 'resolved'
+  | 'event'
+  | 'reminder'
+  | 'system';
+
+export interface AppNotification {
+  id: string;
+  recipientId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  targetType: 'action' | 'milestone' | 'kpi' | 'question' | 'event' | 'system';
+  targetId?: string;
+  isRead: boolean;
+  createdAt: string;
+  readAt?: string;
 }
 
 export interface AuditLogEntry {
   id: string;
   actorId: string;
   action: string;
-  targetType: 'update' | 'project' | 'milestone' | 'user' | 'permission' | 'document' | 'kpi';
+  targetType: 'action' | 'milestone' | 'kpi' | 'calendar_category' | 'event' | 'question' | 'user' | 'working_area' | 'system';
   targetId: string;
-  timestamp: string;
   details?: string;
+  timestamp: string;
 }
-
-export type KPIStatus = 'on_track' | 'at_risk' | 'blocked';
-
-export interface ProjectKPI {
-  id: string;
-  projectId: string;
-  name: string;
-  target: string;
-  current: string;
-  unit?: string;
-  status: KPIStatus;
-  notes?: string;
-  updatedAt: string;
-}
-
-export interface Folder {
-  id: string;
-  name: string;
-  projectId?: string | null;
-  parentId?: string | null;
-  createdBy: string;
-  createdAt: string;
-}
-
-export interface DocumentFile {
-  id: string;
-  name: string;
-  size: number;
-  mimeType: string;
-  dataUrl?: string; // base64 or blob URL
-  url?: string;
-  fileType?: string;
-  fileSize?: string;
-  projectId?: string | null;
-  folderId?: string | null;
-  uploadedBy: string;
-  tags?: string[];
-  description?: string;
-  uploadedAt?: string;
-  createdAt: string;
-}
-
-export interface FilterState {
-  searchQuery: string;
-  selectedProjectId: string | 'all';
-  selectedAuthorId: string | 'all';
-  selectedUpdateType: UpdateType | 'all';
-  visibilityFilter: VisibilityLevel | 'all';
-}
-
-export type NotificationType = 'blocker' | 'milestone_due' | 'project_update' | 'collaboration_signal' | 'system';
-
-export interface AppNotification {
-  id: string;
-  userId: string;
-  title: string;
-  message: string;
-  type: NotificationType;
-  link?: string;
-  read: boolean;
-  createdAt: string;
-}
-
-

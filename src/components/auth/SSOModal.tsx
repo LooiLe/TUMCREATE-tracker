@@ -221,6 +221,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       email: regEmail.trim().toLowerCase(),
       institutionalId: institutionalId.trim(),
       role,
+      availabilityStatus: 'active',
       title: title.trim() || 'Research Associate',
       location: location.trim(),
       bio: bio.trim() || 'TUMCREATE Researcher contributing to interdisciplinary research initiatives.',

@@ -7,143 +7,166 @@ export async function GET() {
   try {
     const [
       dbUsers,
-      dbProjects,
-      dbMemberships,
-      dbMilestones,
+      dbWorkingAreas,
+      dbActions,
       dbKpis,
-      dbFolders,
-      dbDocuments,
-      dbUpdates,
+      dbMilestones,
+      dbCalendarCategories,
+      dbCalendarEvents,
+      dbQuestions,
+      dbQuestionAnswers,
+      dbNotifications,
       dbAuditLogs,
     ] = await Promise.all([
       prisma.user.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.project.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.projectMembership.findMany(),
-      prisma.milestone.findMany({ orderBy: { targetDate: 'asc' } }),
-      prisma.projectKPI.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.folder.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.document.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.update.findMany({
-        orderBy: { createdAt: 'desc' },
-        include: {
-          signals: { orderBy: { createdAt: 'asc' } },
-          audience: true,
-          documents: true,
-        },
-      }),
+      prisma.workingArea.findMany({ orderBy: { displayOrder: 'asc' } }),
+      prisma.actionItem.findMany({ orderBy: { createdAt: 'desc' } }),
+      prisma.kPI.findMany({ orderBy: { createdAt: 'asc' } }),
+      prisma.milestone.findMany({ orderBy: { createdAt: 'asc' } }),
+      prisma.calendarCategory.findMany({ orderBy: { createdAt: 'asc' } }),
+      prisma.calendarEvent.findMany({ orderBy: { startAt: 'asc' } }),
+      prisma.question.findMany({ orderBy: { createdAt: 'desc' } }),
+      prisma.questionAnswer.findMany({ orderBy: { createdAt: 'asc' } }),
+      prisma.notification.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
       prisma.auditLog.findMany({ orderBy: { timestamp: 'desc' }, take: 100 }),
     ]);
 
-    // Build project memberships map
-    const projectMembersMap = new Map<string, string[]>();
-    dbMemberships.forEach(m => {
-      const list = projectMembersMap.get(m.projectId) || [];
-      list.push(m.userId);
-      projectMembersMap.set(m.projectId, list);
-    });
-
-    const projects = dbProjects.map(p => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      leadId: p.leadId,
-      memberIds: projectMembersMap.get(p.id) || [p.leadId],
-      status: p.status,
-      startDate: p.startDate.toISOString().split('T')[0],
-      targetEndDate: p.targetEndDate ? p.targetEndDate.toISOString().split('T')[0] : undefined,
-    }));
-
-    const users = dbUsers.map(u => ({
+    const users = dbUsers.map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
-      institutionalId: u.institutionalId,
-      avatarUrl: u.avatarUrl || undefined,
       role: u.role,
+      isAdministrator: u.isAdministrator,
+      availabilityStatus: u.availabilityStatus,
+      availabilityNote: u.availabilityNote || '',
+      returnDate: u.returnDate || undefined,
+      avatarUrl: u.avatarUrl || undefined,
+      institutionalId: u.institutionalId || undefined,
       title: u.title || undefined,
-      location: u.location || undefined,
-      bio: u.bio || undefined,
-      skills: u.skills || [],
     }));
 
-    const milestones = dbMilestones.map(m => ({
-      id: m.id,
-      projectId: m.projectId,
-      name: m.name,
-      targetDate: m.targetDate.toISOString().split('T')[0],
-      status: m.status,
-      description: m.description || undefined,
+    const workingAreas = dbWorkingAreas.map((w) => ({
+      id: w.id,
+      name: w.name,
+      isActive: w.isActive,
+      displayOrder: w.displayOrder,
+      description: w.description || undefined,
+      createdAt: w.createdAt.toISOString(),
+      updatedAt: w.updatedAt.toISOString(),
     }));
 
-    const kpis = dbKpis.map(k => ({
+    const actions = dbActions.map((a) => ({
+      id: a.id,
+      title: a.title,
+      notes: a.notes || undefined,
+      ownerId: a.ownerId,
+      workingAreaId: a.workingAreaId,
+      priority: a.priority,
+      status: a.status,
+      dueDate: a.dueDate || undefined,
+      createdBy: a.createdBy,
+      createdAt: a.createdAt.toISOString(),
+      updatedAt: a.updatedAt.toISOString(),
+      completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
+    }));
+
+    const kpis = dbKpis.map((k) => ({
       id: k.id,
-      projectId: k.projectId,
       name: k.name,
-      target: k.target,
-      current: k.current,
+      description: k.description || undefined,
+      targetOutcome: k.targetOutcome,
       unit: k.unit || undefined,
+      ownerId: k.ownerId || undefined,
       status: k.status,
-      notes: k.notes || undefined,
+      createdBy: k.createdBy,
+      createdAt: k.createdAt.toISOString(),
       updatedAt: k.updatedAt.toISOString(),
     }));
 
-    const folders = dbFolders.map(f => ({
-      id: f.id,
-      name: f.name,
-      projectId: f.projectId,
-      parentId: f.parentId,
-      createdBy: f.createdBy,
-      createdAt: f.createdAt.toISOString(),
+    const milestones = dbMilestones.map((m) => ({
+      id: m.id,
+      kpiId: m.kpiId,
+      name: m.name,
+      description: m.description || undefined,
+      workingAreaId: m.workingAreaId || undefined,
+      ownerId: m.ownerId || undefined,
+      targetDate: m.targetDate || undefined,
+      status: m.status,
+      createdBy: m.createdBy,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+      completedAt: m.completedAt ? m.completedAt.toISOString() : undefined,
     }));
 
-    const documents = dbDocuments.map(d => ({
-      id: d.id,
-      name: d.name,
-      size: d.size,
-      fileType: d.mimeType,
-      fileSize: `${(d.size / (1024 * 1024)).toFixed(1)} MB`,
-      mimeType: d.mimeType,
-      url: d.url,
-      dataUrl: d.url,
-      projectId: d.projectId,
-      folderId: d.folderId,
-      uploadedBy: d.uploadedBy,
-      tags: d.tags || [],
-      description: d.description || undefined,
-      uploadedAt: d.createdAt.toISOString(),
-      createdAt: d.createdAt.toISOString(),
+    const calendarCategories = dbCalendarCategories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      colour: c.colour,
+      isActive: c.isActive,
+      createdBy: c.createdBy,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
     }));
 
-    const updates = dbUpdates.map(u => ({
-      id: u.id,
-      authorId: u.authorId,
-      projectId: u.projectId,
-      text: u.text,
-      updateType: u.updateType,
-      visibility: u.visibility,
-      restrictedUserIds: u.audience.map(a => a.userId),
-      tags: u.tags || [],
-      links: (u.links as any[]) || [],
-      documentIds: u.documents.map(d => d.documentId),
-      isResolved: u.isResolved,
-      resolvedAt: u.resolvedAt ? u.resolvedAt.toISOString() : undefined,
-      resolvedBy: u.resolvedById || undefined,
-      resolutionNote: u.resolutionNote || undefined,
-      signals: u.signals.map(s => ({
-        id: s.id,
-        updateId: s.updateId,
-        userId: s.userId,
-        type: s.type,
-        note: s.note || undefined,
-        createdAt: s.createdAt.toISOString(),
-      })),
-      createdAt: u.createdAt.toISOString(),
-      updatedAt: u.updatedAt.toISOString(),
+    const calendarEvents = dbCalendarEvents.map((e) => ({
+      id: e.id,
+      title: e.title,
+      categoryId: e.categoryId,
+      startAt: e.startAt,
+      endAt: e.endAt,
+      allDay: e.allDay,
+      location: e.location || undefined,
+      meetingUrl: e.meetingUrl || undefined,
+      description: e.description || undefined,
+      participantIds: e.participantIds || [],
+      reminderAt: e.reminderAt || undefined,
+      createdBy: e.createdBy,
+      createdAt: e.createdAt.toISOString(),
+      updatedAt: e.updatedAt.toISOString(),
     }));
 
-    const auditLogs = dbAuditLogs.map(l => ({
+    const questions = dbQuestions.map((q) => ({
+      id: q.id,
+      title: q.title,
+      details: q.details,
+      askerId: q.askerId,
+      workingAreaId: q.workingAreaId || undefined,
+      actionId: q.actionId || undefined,
+      milestoneId: q.milestoneId || undefined,
+      priority: q.priority,
+      status: q.status,
+      acceptedAnswerId: q.acceptedAnswerId || undefined,
+      createdAt: q.createdAt.toISOString(),
+      updatedAt: q.updatedAt.toISOString(),
+      resolvedAt: q.resolvedAt ? q.resolvedAt.toISOString() : undefined,
+    }));
+
+    const questionAnswers = dbQuestionAnswers.map((qa) => ({
+      id: qa.id,
+      questionId: qa.questionId,
+      authorId: qa.authorId,
+      body: qa.body,
+      isAccepted: qa.isAccepted,
+      createdAt: qa.createdAt.toISOString(),
+      updatedAt: qa.updatedAt.toISOString(),
+    }));
+
+    const notifications = dbNotifications.map((n) => ({
+      id: n.id,
+      recipientId: n.recipientId,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      targetType: n.targetType || undefined,
+      targetId: n.targetId || undefined,
+      isRead: n.isRead,
+      createdAt: n.createdAt.toISOString(),
+      readAt: n.readAt ? n.readAt.toISOString() : undefined,
+    }));
+
+    const auditLogs = dbAuditLogs.map((l) => ({
       id: l.id,
-      actorId: l.actorId,
+      actorId: l.actorId || 'system',
       action: l.action,
       targetType: l.targetType as any,
       targetId: l.targetId,
@@ -156,20 +179,24 @@ export async function GET() {
       source: 'supabase',
       data: {
         users,
-        projects,
-        milestones,
+        workingAreas,
+        actions,
         kpis,
-        folders,
-        documents,
-        updates,
+        milestones,
+        calendarCategories,
+        calendarEvents,
+        questions,
+        questionAnswers,
+        notifications,
         auditLogs,
       },
     });
   } catch (error: any) {
-    console.error('Error fetching Supabase sync data:', error);
+    console.error('Error fetching PRD v7 Supabase sync data:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch data from Supabase' },
       { status: 500 }
     );
   }
 }
+

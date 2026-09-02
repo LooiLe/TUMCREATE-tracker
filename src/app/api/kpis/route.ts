@@ -7,27 +7,36 @@ export const dynamic = 'force-dynamic';
 // GET /api/kpis
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const projectId = searchParams.get('projectId');
-
-    const where: any = {};
-    if (projectId) where.projectId = projectId;
-
-    const kpis = await prisma.projectKPI.findMany({
-      where,
+    const kpis = await prisma.kPI.findMany({
       orderBy: { createdAt: 'asc' },
+      include: { milestones: true },
     });
 
-    const formatted = kpis.map(k => ({
+    const formatted = kpis.map((k) => ({
       id: k.id,
-      projectId: k.projectId,
       name: k.name,
-      target: k.target,
-      current: k.current,
+      description: k.description || undefined,
+      targetOutcome: k.targetOutcome,
       unit: k.unit || undefined,
+      ownerId: k.ownerId || undefined,
       status: k.status,
-      notes: k.notes || undefined,
+      createdBy: k.createdBy,
+      createdAt: k.createdAt.toISOString(),
       updatedAt: k.updatedAt.toISOString(),
+      milestones: k.milestones.map((m) => ({
+        id: m.id,
+        kpiId: m.kpiId,
+        name: m.name,
+        description: m.description || undefined,
+        workingAreaId: m.workingAreaId || undefined,
+        ownerId: m.ownerId || undefined,
+        targetDate: m.targetDate || undefined,
+        status: m.status,
+        createdBy: m.createdBy,
+        createdAt: m.createdAt.toISOString(),
+        updatedAt: m.updatedAt.toISOString(),
+        completedAt: m.completedAt ? m.completedAt.toISOString() : undefined,
+      })),
     }));
 
     return NextResponse.json({ success: true, data: formatted });
@@ -40,37 +49,38 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, projectId, name, target, current, unit, status, notes } = body;
+    const { id, name, description, targetOutcome, unit, ownerId, status, createdBy } = body;
 
-    if (!projectId || !name || !target || !current) {
+    if (!name || !targetOutcome || !createdBy) {
       return NextResponse.json(
-        { success: false, error: 'Missing required fields: projectId, name, target, current' },
+        { success: false, error: 'Missing required fields: name, targetOutcome, createdBy' },
         { status: 400 }
       );
     }
 
-    const kpi = await prisma.projectKPI.create({
+    const kpi = await prisma.kPI.create({
       data: {
-        id: id || `kpi-${Date.now()}`,
-        projectId,
+        id: id || `kpi_${Date.now()}`,
         name: name.trim(),
-        target: target.trim(),
-        current: current.trim(),
+        description: description ? description.trim() : null,
+        targetOutcome: targetOutcome.trim(),
         unit: unit ? unit.trim() : null,
-        status: (status as KPIStatus) || KPIStatus.on_track,
-        notes: notes ? notes.trim() : null,
+        ownerId: ownerId || null,
+        status: (status as KPIStatus) || 'on_track',
+        createdBy,
       },
     });
 
     const formatted = {
       id: kpi.id,
-      projectId: kpi.projectId,
       name: kpi.name,
-      target: kpi.target,
-      current: kpi.current,
+      description: kpi.description || undefined,
+      targetOutcome: kpi.targetOutcome,
       unit: kpi.unit || undefined,
+      ownerId: kpi.ownerId || undefined,
       status: kpi.status,
-      notes: kpi.notes || undefined,
+      createdBy: kpi.createdBy,
+      createdAt: kpi.createdAt.toISOString(),
       updatedAt: kpi.updatedAt.toISOString(),
     };
 
@@ -80,3 +90,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+

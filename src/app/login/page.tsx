@@ -217,6 +217,7 @@ export default function LoginPage() {
       institutionalId: signUpInstId.trim(),
       password: signUpPassword,
       role: signUpRole,
+      availabilityStatus: 'active',
       title: signUpTitle.trim() || 'Research Associate',
       location: 'CREATE Tower, Level 10',
       bio: 'TUMCREATE Researcher collaborating on interdisciplinary grant initiatives.',

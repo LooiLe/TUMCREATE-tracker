@@ -2,7 +2,7 @@
 // Supports production Prisma Client with local fallback
 
 import { PrismaClient } from '@prisma/client';
-import { INITIAL_USERS, INITIAL_PROJECTS, INITIAL_MILESTONES, INITIAL_UPDATES } from './mock-data';
+import { INITIAL_USERS, INITIAL_ACTIONS, INITIAL_KPIS, INITIAL_MILESTONES, INITIAL_WORKING_AREAS } from './mock-data';
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -18,9 +18,10 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 
 export const dbFallback = {
   users: [...INITIAL_USERS],
-  projects: [...INITIAL_PROJECTS],
+  workingAreas: [...INITIAL_WORKING_AREAS],
+  actions: [...INITIAL_ACTIONS],
+  kpis: [...INITIAL_KPIS],
   milestones: [...INITIAL_MILESTONES],
-  updates: [...INITIAL_UPDATES],
 };
 
 /**
