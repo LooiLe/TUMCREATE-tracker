@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store';
 import {
   Question,
@@ -26,11 +27,17 @@ import {
   Sparkles,
   Link as LinkIcon,
   Trash2,
-  RotateCcw
+  RotateCcw,
+  ExternalLink,
+  Edit3
 } from 'lucide-react';
 import Link from 'next/link';
+import { canResolveQuestion, canEditQuestion, canDeleteQuestion } from '@/lib/permissions';
 
-export default function QuestionsPage() {
+function QuestionsContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
   const {
     questions,
     questionAnswers,
@@ -40,6 +47,7 @@ export default function QuestionsPage() {
     users,
     currentUser,
     createQuestion,
+    updateQuestion,
     addQuestionAnswer,
     acceptQuestionAnswer,
     resolveQuestion,
@@ -54,6 +62,7 @@ export default function QuestionsPage() {
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [selectedPriorityFilter, setSelectedPriorityFilter] = useState<string>('all');
   const [selectedWorkingAreaFilter, setSelectedWorkingAreaFilter] = useState<string>('all');
+  const [selectedAskerFilter, setSelectedAskerFilter] = useState<string>('all');
 
   // Active expanded question for detail/discussion view
   const [selectedQuestionId, setSelectedQuestionId] = useState<string>(questions[0]?.id || '');
@@ -67,8 +76,54 @@ export default function QuestionsPage() {
   const [qActionId, setQActionId] = useState('');
   const [qMilestoneId, setQMilestoneId] = useState('');
 
+  // Edit Question Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editQId, setEditQId] = useState('');
+  const [editQTitle, setEditQTitle] = useState('');
+  const [editQDetails, setEditQDetails] = useState('');
+  const [editQPriority, setEditQPriority] = useState<QuestionPriority>('high');
+  const [editQWorkingAreaId, setEditQWorkingAreaId] = useState('');
+  const [editQActionId, setEditQActionId] = useState('');
+  const [editQMilestoneId, setEditQMilestoneId] = useState('');
+
   // Reply Draft
   const [replyText, setReplyText] = useState('');
+
+  // Handle URL query parameters if directed from Actions or Milestones
+  useEffect(() => {
+    const actionIdParam = searchParams.get('actionId');
+    const milestoneIdParam = searchParams.get('milestoneId');
+    const areaIdParam = searchParams.get('areaId');
+
+    if (actionIdParam) {
+      // Find if an existing question matches
+      const existing = questions.find((q) => q.actionId === actionIdParam);
+      if (existing) {
+        setSelectedQuestionId(existing.id);
+      } else {
+        const linkedAct = actions.find((a) => a.id === actionIdParam);
+        setQTitle(linkedAct ? `Blocker: ${linkedAct.title}` : '');
+        setQDetails(linkedAct?.notes ? `Context: ${linkedAct.notes}\n\nNeed guidance on resolving this blocker.` : '');
+        setQActionId(actionIdParam);
+        if (areaIdParam) setQWorkingAreaId(areaIdParam);
+        setQPriority('urgent');
+        setIsCreateModalOpen(true);
+      }
+    } else if (milestoneIdParam) {
+      const existing = questions.find((q) => q.milestoneId === milestoneIdParam);
+      if (existing) {
+        setSelectedQuestionId(existing.id);
+      } else {
+        const linkedMs = milestones.find((m) => m.id === milestoneIdParam);
+        setQTitle(linkedMs ? `Milestone Checkpoint Help: ${linkedMs.name}` : '');
+        setQDetails(linkedMs?.description ? `Milestone context: ${linkedMs.description}\n\nSeeking team advice.` : '');
+        setQMilestoneId(milestoneIdParam);
+        if (areaIdParam) setQWorkingAreaId(areaIdParam);
+        setQPriority('high');
+        setIsCreateModalOpen(true);
+      }
+    }
+  }, [searchParams, questions, actions, milestones]);
 
   // Filtered list
   const filteredQuestions = useMemo(() => {
@@ -76,6 +131,7 @@ export default function QuestionsPage() {
       if (selectedStatusFilter !== 'all' && q.status !== selectedStatusFilter) return false;
       if (selectedPriorityFilter !== 'all' && q.priority !== selectedPriorityFilter) return false;
       if (selectedWorkingAreaFilter !== 'all' && q.workingAreaId !== selectedWorkingAreaFilter) return false;
+      if (selectedAskerFilter !== 'all' && q.askerId !== selectedAskerFilter) return false;
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const titleMatch = q.title.toLowerCase().includes(query);
@@ -91,7 +147,7 @@ export default function QuestionsPage() {
       if (a.status !== 'resolved' && b.status === 'resolved') return -1;
       return PRIORITY_CONFIG[a.priority].order - PRIORITY_CONFIG[b.priority].order;
     });
-  }, [questions, selectedStatusFilter, selectedPriorityFilter, selectedWorkingAreaFilter, searchQuery, users]);
+  }, [questions, selectedStatusFilter, selectedPriorityFilter, selectedWorkingAreaFilter, selectedAskerFilter, searchQuery, users]);
 
   const activeQuestion = questions.find((q) => q.id === selectedQuestionId) || filteredQuestions[0];
   const activeAnswers = questionAnswers.filter((a) => a.questionId === activeQuestion?.id);
@@ -111,6 +167,33 @@ export default function QuestionsPage() {
 
     setIsCreateModalOpen(false);
     setSelectedQuestionId(newQ.id);
+  };
+
+  const handleOpenEditModal = (q: Question) => {
+    setEditQId(q.id);
+    setEditQTitle(q.title);
+    setEditQDetails(q.details);
+    setEditQPriority(q.priority);
+    setEditQWorkingAreaId(q.workingAreaId || '');
+    setEditQActionId(q.actionId || '');
+    setEditQMilestoneId(q.milestoneId || '');
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editQTitle.trim() || !editQDetails.trim() || !editQId) return;
+
+    updateQuestion(editQId, {
+      title: editQTitle.trim(),
+      details: editQDetails.trim(),
+      priority: editQPriority,
+      workingAreaId: editQWorkingAreaId || undefined,
+      actionId: editQActionId || undefined,
+      milestoneId: editQMilestoneId || undefined,
+    });
+
+    setIsEditModalOpen(false);
   };
 
   const handlePostAnswer = (e: React.FormEvent) => {
@@ -173,8 +256,8 @@ export default function QuestionsPage() {
           </button>
         </div>
 
-        {/* Filter Bar */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 mb-6 shadow-xs flex flex-col sm:flex-row items-center gap-3">
+        {/* Filter Bar with Asker Filter */}
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 mb-6 shadow-xs flex flex-col md:flex-row items-center gap-2.5">
           <div className="relative flex-1 w-full">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
@@ -186,7 +269,7 @@ export default function QuestionsPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto text-xs">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto text-xs">
             <select
               value={selectedStatusFilter}
               onChange={(e) => setSelectedStatusFilter(e.target.value)}
@@ -216,10 +299,24 @@ export default function QuestionsPage() {
               onChange={(e) => setSelectedWorkingAreaFilter(e.target.value)}
               className="px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
             >
-              <option value="all">All Working Areas</option>
+              <option value="all">All Areas</option>
               {workingAreas.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
+                </option>
+              ))}
+            </select>
+
+            {/* Asker Filter */}
+            <select
+              value={selectedAskerFilter}
+              onChange={(e) => setSelectedAskerFilter(e.target.value)}
+              className="px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+            >
+              <option value="all">All Askers</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
                 </option>
               ))}
             </select>
@@ -316,34 +413,55 @@ export default function QuestionsPage() {
                       </span>
                     </div>
 
-                    {/* Resolution Controls */}
-                    <div className="flex items-center gap-1">
-                      {activeQuestion.status !== 'resolved' ? (
+                    {/* Resolution & Management Controls */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {/* Author only resolution controls */}
+                      {canResolveQuestion(currentUser, activeQuestion) ? (
+                        activeQuestion.status !== 'resolved' ? (
+                          <button
+                            onClick={() => resolveQuestion(activeQuestion.id)}
+                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Mark Resolved</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => reopenQuestion(activeQuestion.id)}
+                            className="px-3 py-1 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Reopen Thread</span>
+                          </button>
+                        )
+                      ) : activeQuestion.status !== 'resolved' ? (
+                        <span className="text-[11px] text-zinc-400 dark:text-zinc-500 italic px-1.5 py-0.5">
+                          Author resolution only
+                        </span>
+                      ) : null}
+
+                      {/* Author / Admin Edit button */}
+                      {canEditQuestion(currentUser, activeQuestion) && (
                         <button
-                          onClick={() => resolveQuestion(activeQuestion.id)}
-                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs"
+                          onClick={() => handleOpenEditModal(activeQuestion)}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-1 transition-colors"
+                          title="Edit Question"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Mark Resolved</span>
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => reopenQuestion(activeQuestion.id)}
-                          className="px-3 py-1 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-semibold flex items-center gap-1"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Reopen Thread</span>
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
                         </button>
                       )}
 
-                      {isPIOrAdmin && (
+                      {/* Author / Admin Delete button */}
+                      {canDeleteQuestion(currentUser, activeQuestion) && (
                         <button
                           onClick={() => {
                             if (confirm('Delete this question thread?')) {
                               deleteQuestion(activeQuestion.id);
                             }
                           }}
-                          className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                          className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                          title="Delete Thread"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -366,7 +484,7 @@ export default function QuestionsPage() {
                     {activeQuestion.details}
                   </div>
 
-                  {/* Context Links if any */}
+                  {/* Context Links if any (Clickable cross-page links) */}
                   <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
                     {activeQuestion.workingAreaId && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
@@ -376,17 +494,25 @@ export default function QuestionsPage() {
                     )}
 
                     {activeQuestion.actionId && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-100 dark:border-blue-900/40">
+                      <Link
+                        href="/"
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-900/40 hover:bg-blue-100 transition-colors"
+                      >
                         <LinkIcon className="w-3 h-3" />
-                        <span>Linked to Action: {actions.find((a) => a.id === activeQuestion.actionId)?.title}</span>
-                      </span>
+                        <span>Linked Action: {actions.find((a) => a.id === activeQuestion.actionId)?.title || activeQuestion.actionId}</span>
+                        <ExternalLink className="w-2.5 h-2.5 ml-0.5 opacity-70" />
+                      </Link>
                     )}
 
                     {activeQuestion.milestoneId && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-100 dark:border-purple-900/40">
+                      <Link
+                        href="/kpis"
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1 rounded-md border border-purple-200 dark:border-purple-900/40 hover:bg-purple-100 transition-colors"
+                      >
                         <LinkIcon className="w-3 h-3" />
-                        <span>Linked to Milestone: {milestones.find((m) => m.id === activeQuestion.milestoneId)?.name}</span>
-                      </span>
+                        <span>Linked Milestone: {milestones.find((m) => m.id === activeQuestion.milestoneId)?.name || activeQuestion.milestoneId}</span>
+                        <ExternalLink className="w-2.5 h-2.5 ml-0.5 opacity-70" />
+                      </Link>
                     )}
                   </div>
                 </div>
@@ -406,7 +532,7 @@ export default function QuestionsPage() {
                     activeAnswers.map((ans) => {
                       const author = users.find((u) => u.id === ans.authorId);
                       const isAccepted = ans.isAccepted || activeQuestion.acceptedAnswerId === ans.id;
-                      const canAccept = isPIOrAdmin || activeQuestion.askerId === currentUser.id;
+                      const canAccept = canResolveQuestion(currentUser, activeQuestion);
 
                       return (
                         <div
@@ -450,7 +576,7 @@ export default function QuestionsPage() {
                             ) : null}
                           </div>
 
-                          <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                          <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                             {ans.body}
                           </p>
 
@@ -461,77 +587,80 @@ export default function QuestionsPage() {
                       );
                     })
                   )}
+
+                  {/* Reply Composer */}
+                  {activeQuestion.status !== 'resolved' && (
+                    <form onSubmit={handlePostAnswer} className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        Post an Answer or Guidance
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Write a clear solution, suggest a fix, or provide technical reference..."
+                        className="w-full text-xs px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Submit Answer</span>
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
-
-                {/* Reply Form */}
-                <form onSubmit={handlePostAnswer} className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                  <div className="flex items-start gap-2">
-                    <textarea
-                      rows={2}
-                      required
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      placeholder="Type your answer, suggestion, or test results..."
-                      className="flex-1 text-xs p-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm shrink-0 self-end"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Post</span>
-                    </button>
-                  </div>
-                </form>
-
               </div>
             ) : (
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center text-xs text-zinc-400">
-                Select a question thread on the left to view details and replies.
+                Select a thread from the left to view details and replies.
               </div>
             )}
           </div>
-
         </div>
 
       </div>
 
-      {/* Ask Question / Report Blocker Modal */}
+      {/* Create Question Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-bold text-zinc-900 dark:text-white mb-1">
-              Ask Question or Report Blocker
+              Ask Question / Report Blocker
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
-              Your inquiry will be visible to all project colleagues to resolve obstacles quickly.
+              Get assistance from colleagues or PIs on technical blockers and decisions.
             </p>
 
             <form onSubmit={handleCreateQuestion} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Question / Blocker Summary <span className="text-red-500">*</span>
+                  Title / Short Summary <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={qTitle}
                   onChange={(e) => setQTitle(e.target.value)}
-                  placeholder="e.g. How should we handle CAN bus buffer overflow at 100Hz?"
+                  placeholder="e.g. Ascon S-box Masking Failure on CVA6 FPGA Emulation"
                   className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Detailed Context & Error Logs <span className="text-red-500">*</span>
+                  Details & Context <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   rows={4}
                   required
                   value={qDetails}
                   onChange={(e) => setQDetails(e.target.value)}
-                  placeholder="Describe what you tried, symptoms, environment parameters, or code references..."
+                  placeholder="Explain what is failing, what you tried, and what help is needed..."
                   className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -546,10 +675,10 @@ export default function QuestionsPage() {
                     onChange={(e) => setQPriority(e.target.value as QuestionPriority)}
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="urgent">🔴 Urgent Blocker</option>
-                    <option value="high">🟠 High Priority</option>
-                    <option value="medium">🔵 Medium</option>
-                    <option value="low">⚪ Low</option>
+                    <option value="urgent">Urgent (Critical Blocker)</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
                   </select>
                 </div>
 
@@ -562,7 +691,7 @@ export default function QuestionsPage() {
                     onChange={(e) => setQWorkingAreaId(e.target.value)}
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="">None (General)</option>
+                    <option value="">None / General</option>
                     {workingAreas.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.name}
@@ -575,12 +704,12 @@ export default function QuestionsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Link Related Action (Optional)
+                    Link to Action (Optional)
                   </label>
                   <select
                     value={qActionId}
                     onChange={(e) => setQActionId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden"
                   >
                     <option value="">No linked action</option>
                     {actions.map((a) => (
@@ -593,12 +722,12 @@ export default function QuestionsPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Link Related Milestone (Optional)
+                    Link to Milestone (Optional)
                   </label>
                   <select
                     value={qMilestoneId}
                     onChange={(e) => setQMilestoneId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden"
                   >
                     <option value="">No linked milestone</option>
                     {milestones.map((m) => (
@@ -629,6 +758,148 @@ export default function QuestionsPage() {
           </div>
         </div>
       )}
+
+      {/* Edit Question Modal */}
+      {isEditModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-bold text-zinc-900 dark:text-white mb-1">
+              Edit Question / Blocker
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
+              Update the details, priority, or linked milestones and actions.
+            </p>
+
+            <form onSubmit={handleUpdateQuestion} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Title / Short Summary <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editQTitle}
+                  onChange={(e) => setEditQTitle(e.target.value)}
+                  placeholder="Question title"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Details & Context <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={editQDetails}
+                  onChange={(e) => setEditQDetails(e.target.value)}
+                  placeholder="Explain what is failing, what you tried, and what help is needed..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Priority <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={editQPriority}
+                    onChange={(e) => setEditQPriority(e.target.value as QuestionPriority)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="urgent">Urgent (Critical Blocker)</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Working Area
+                  </label>
+                  <select
+                    value={editQWorkingAreaId}
+                    onChange={(e) => setEditQWorkingAreaId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">None / General</option>
+                    {workingAreas.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Link to Action (Optional)
+                  </label>
+                  <select
+                    value={editQActionId}
+                    onChange={(e) => setEditQActionId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden"
+                  >
+                    <option value="">No linked action</option>
+                    {actions.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Link to Milestone (Optional)
+                  </label>
+                  <select
+                    value={editQMilestoneId}
+                    onChange={(e) => setEditQMilestoneId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden"
+                  >
+                    <option value="">No linked milestone</option>
+                    {milestones.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function QuestionsPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-xs text-zinc-400">Loading questions hub...</div>}>
+      <QuestionsContent />
+    </Suspense>
   );
 }

@@ -95,9 +95,19 @@ export default function MembersPage() {
           {/* Quick Self Status Card / Trigger */}
           <button
             onClick={() => openStatusModalFor(currentUser)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs hover:border-blue-400 transition-all text-left cursor-pointer"
+            className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs hover:border-blue-400 transition-all text-left cursor-pointer"
           >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: AVAILABILITY_LABELS[currentUser.availabilityStatus].color }} />
+            <div className="relative w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs overflow-hidden shrink-0 border border-zinc-200 dark:border-zinc-700">
+              {currentUser?.avatarUrl ? (
+                <img src={currentUser.avatarUrl} alt={currentUser.name} className="w-full h-full object-cover" />
+              ) : (
+                currentUser?.name?.charAt(0) || 'U'
+              )}
+              <span 
+                className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900" 
+                style={{ backgroundColor: AVAILABILITY_LABELS[currentUser.availabilityStatus].color }}
+              />
+            </div>
             <div>
               <div className="text-[10px] text-zinc-400 font-semibold uppercase">Your Status</div>
               <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1">
@@ -205,7 +215,7 @@ export default function MembersPage() {
                   {/* Top Row: Avatar + Name + Status */}
                   <div className="flex items-start gap-3">
                     <div className="relative shrink-0">
-                      <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm overflow-hidden border border-zinc-200 dark:border-zinc-700">
+                      <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm border border-zinc-200 dark:border-zinc-700 shadow-xs overflow-hidden">
                         {member.avatarUrl ? (
                           <img src={member.avatarUrl} alt={member.name} className="w-full h-full object-cover" />
                         ) : (

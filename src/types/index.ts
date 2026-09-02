@@ -125,6 +125,9 @@ export interface ActionItem {
   createdAt: string;
   updatedAt: string;
   completedAt?: string;
+  completedBy?: string;
+  completionComment?: string;
+  completionOutput?: string;
 }
 
 export type KPIStatus = 'not_started' | 'on_track' | 'at_risk' | 'completed';
@@ -304,3 +307,62 @@ export interface AuditLogEntry {
   details?: string;
   timestamp: string;
 }
+
+export interface CompletionHistoryEntry {
+  id: string;
+  actionId: string;
+  actorId: string;
+  status: ActionStatus;
+  comment?: string;
+  output?: string;
+  completedAt: string;
+  reopenedAt?: string;
+  createdAt: string;
+}
+
+export type TimelineRecordType = 'action' | 'milestone' | 'question' | 'event';
+
+export interface TimelineRecord {
+  id: string;
+  type: TimelineRecordType;
+  title: string;
+  date: string; // ISO string or YYYY-MM-DD
+  quarter: string; // e.g. "2026-Q3"
+  actorId?: string; // owner or actor
+  workingAreaId?: string;
+  details?: string;
+  comment?: string;
+  output?: string;
+  rawRecord: ActionItem | Milestone | Question | CalendarEvent;
+  linkUrl: string;
+}
+
+export const TIMELINE_TYPE_CONFIG: Record<
+  TimelineRecordType,
+  { label: string; badgeClass: string; iconName: string; color: string }
+> = {
+  action: {
+    label: 'Action Completed',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+    iconName: 'CheckSquare',
+    color: '#10B981',
+  },
+  milestone: {
+    label: 'Milestone Reached',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
+    iconName: 'Target',
+    color: '#3B82F6',
+  },
+  question: {
+    label: 'Blocker Resolved',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800',
+    iconName: 'HelpCircle',
+    color: '#8B5CF6',
+  },
+  event: {
+    label: 'Past Event / Meeting',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+    iconName: 'Calendar',
+    color: '#F59E0B',
+  },
+};

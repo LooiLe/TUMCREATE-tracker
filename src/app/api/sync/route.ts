@@ -31,19 +31,23 @@ export async function GET() {
       prisma.auditLog.findMany({ orderBy: { timestamp: 'desc' }, take: 100 }),
     ]);
 
-    const users = dbUsers.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      isAdministrator: u.isAdministrator,
-      availabilityStatus: u.availabilityStatus,
-      availabilityNote: u.availabilityNote || '',
-      returnDate: u.returnDate || undefined,
-      avatarUrl: u.avatarUrl || undefined,
-      institutionalId: u.institutionalId || undefined,
-      title: u.title || undefined,
-    }));
+    const todayStr = new Date().toISOString().split('T')[0];
+    const users = dbUsers.map((u) => {
+      const isExpired = !!(u.returnDate && u.returnDate <= todayStr && u.availabilityStatus !== 'active');
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        isAdministrator: u.isAdministrator,
+        availabilityStatus: isExpired ? 'active' : u.availabilityStatus,
+        availabilityNote: isExpired ? '' : (u.availabilityNote || ''),
+        returnDate: isExpired ? undefined : (u.returnDate || undefined),
+        avatarUrl: u.avatarUrl || undefined,
+        institutionalId: u.institutionalId || undefined,
+        title: u.title || undefined,
+      };
+    });
 
     const workingAreas = dbWorkingAreas.map((w) => ({
       id: w.id,

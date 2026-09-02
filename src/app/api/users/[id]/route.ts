@@ -20,15 +20,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 });
     }
 
+    const todayStr = new Date().toISOString().split('T')[0];
+    const isExpired = !!(user.returnDate && user.returnDate <= todayStr && user.availabilityStatus !== 'active');
     const formatted = {
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
       isAdministrator: user.isAdministrator,
-      availabilityStatus: user.availabilityStatus,
-      availabilityNote: user.availabilityNote || '',
-      returnDate: user.returnDate || undefined,
+      availabilityStatus: isExpired ? 'active' : user.availabilityStatus,
+      availabilityNote: isExpired ? '' : (user.availabilityNote || ''),
+      returnDate: isExpired ? undefined : (user.returnDate || undefined),
       avatarUrl: user.avatarUrl || undefined,
       institutionalId: user.institutionalId || undefined,
       title: user.title || undefined,

@@ -20,6 +20,9 @@ import {
   AppNotification,
   AuditLogEntry,
   AvailabilityStatus,
+  CompletionHistoryEntry,
+  TimelineRecord,
+  TimelineRecordType,
 } from '@/types';
 import {
   INITIAL_USERS,
@@ -62,8 +65,14 @@ interface StoreContextType {
     dueDate?: string;
   }) => ActionItem;
   updateAction: (id: string, partial: Partial<ActionItem>) => void;
+  completeAction: (id: string, comment?: string, output?: string) => void;
+  reopenAction: (id: string) => void;
   toggleActionComplete: (id: string) => void;
   deleteAction: (id: string) => void;
+  completionHistory: CompletionHistoryEntry[];
+
+  getTimelineRecords: (quarter?: string) => TimelineRecord[];
+  getTimelineQuarters: () => string[];
 
   kpis: KPI[];
   createKPI: (data: {
@@ -148,6 +157,7 @@ const STORAGE_KEYS = {
   QUESTION_ANSWERS: 'tumcreate_v7_question_answers',
   NOTIFICATIONS: 'tumcreate_v7_notifications',
   AUDIT_LOGS: 'tumcreate_v7_audit_logs',
+  COMPLETION_HISTORY: 'tumcreate_v8_completion_history',
 };
 
 export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -191,6 +201,25 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       }
     }
     return INITIAL_ACTIONS;
+  });
+
+  const [completionHistory, setCompletionHistory] = useState<CompletionHistoryEntry[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_KEYS.COMPLETION_HISTORY);
+      if (saved) {
+        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      }
+    }
+    return INITIAL_ACTIONS.filter((a) => a.status === 'completed').map((a) => ({
+      id: `ch_${a.id}`,
+      actionId: a.id,
+      actorId: a.completedBy || a.ownerId,
+      status: 'completed' as ActionStatus,
+      comment: a.completionComment,
+      output: a.completionOutput,
+      completedAt: a.completedAt || a.updatedAt,
+      createdAt: a.completedAt || a.updatedAt,
+    }));
   });
 
   const [kpis, setKpis] = useState<KPI[]>(() => {
@@ -273,8 +302,81 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return INITIAL_AUDIT_LOGS;
   });
 
+  // Helper to reconcile return dates
+  const reconcileUsersReturnDate = (userList: User[]) => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
+
+    let changed = false;
+    const activatedNames: string[] = [];
+
+    const reconciled = userList.map((u) => {
+      // If returnDate is defined, returnDate <= todayStr, and status is not active
+      if (u.returnDate && u.returnDate <= todayStr && u.availabilityStatus !== 'active') {
+        changed = true;
+        activatedNames.push(u.name);
+        return {
+          ...u,
+          availabilityStatus: 'active' as AvailabilityStatus,
+          returnDate: undefined,
+          availabilityNote: '',
+        };
+      }
+      return u;
+    });
+
+    return { reconciled, changed, activatedNames };
+  };
+
   useEffect(() => {
     setIsLoaded(true);
+
+    const checkAndReconcile = () => {
+      setUsers((prev) => {
+        const { reconciled, changed, activatedNames } = reconcileUsersReturnDate(prev);
+        if (changed) {
+          setCurrentUserState((curr) => {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const todayStr = `${year}-${month}-${day}`;
+
+            if (curr && curr.returnDate && curr.returnDate <= todayStr && curr.availabilityStatus !== 'active') {
+              return {
+                ...curr,
+                availabilityStatus: 'active',
+                returnDate: undefined,
+                availabilityNote: '',
+              };
+            }
+            return curr;
+          });
+
+          activatedNames.forEach((name) => {
+            logAudit({
+              action: 'auto_returned_availability',
+              targetType: 'user',
+              targetId: 'system',
+              details: `System automatically restored ${name}'s status to Active on return date`,
+            });
+          });
+
+          return reconciled;
+        }
+        return prev;
+      });
+    };
+
+    // Run reconciliation on mount
+    checkAndReconcile();
+
+    // Check periodically (every 30 seconds) and when user refocuses window
+    const interval = setInterval(checkAndReconcile, 30000);
+    window.addEventListener('focus', checkAndReconcile);
 
     // Optional background sync from Supabase API when available
     fetch('/api/sync')
@@ -282,7 +384,10 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       .then((payload) => {
         if (payload?.success && payload?.data) {
           const d = payload.data;
-          if (d.users?.length && !localStorage.getItem(STORAGE_KEYS.USERS)) setUsers(d.users);
+          if (d.users?.length && !localStorage.getItem(STORAGE_KEYS.USERS)) {
+            const { reconciled } = reconcileUsersReturnDate(d.users);
+            setUsers(reconciled);
+          }
           if (d.workingAreas?.length && !localStorage.getItem(STORAGE_KEYS.WORKING_AREAS)) setWorkingAreas(d.workingAreas);
           if (d.actions?.length && !localStorage.getItem(STORAGE_KEYS.ACTIONS)) setActions(d.actions);
           if (d.kpis?.length && !localStorage.getItem(STORAGE_KEYS.KPIS)) setKpis(d.kpis);
@@ -296,6 +401,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       .catch((err) => {
         console.debug('Operating in local workspace storage mode:', err);
       });
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', checkAndReconcile);
+    };
   }, []);
 
 
@@ -314,12 +424,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       localStorage.setItem(STORAGE_KEYS.QUESTION_ANSWERS, JSON.stringify(questionAnswers));
       localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(notifications));
       localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(auditLogs));
+      localStorage.setItem(STORAGE_KEYS.COMPLETION_HISTORY, JSON.stringify(completionHistory));
     }
   }, [
     users,
     currentUser,
     workingAreas,
     actions,
+    completionHistory,
     kpis,
     milestones,
     calendarCategories,
@@ -384,10 +496,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateMemberAvailability = (userId: string, status: AvailabilityStatus, note?: string, returnDate?: string) => {
+    const isReturningToActive = status === 'active';
     const updated: Partial<User> = {
       availabilityStatus: status,
       availabilityNote: note !== undefined ? note : '',
-      returnDate: returnDate || undefined,
+      returnDate: isReturningToActive ? undefined : (returnDate || undefined),
     };
     updateUser(userId, updated);
     const targetUser = users.find((u) => u.id === userId);
@@ -396,7 +509,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       action: 'updated_availability',
       targetType: 'user',
       targetId: userId,
-      details: `${currentUser ? currentUser.name : 'User'} updated ${targetName}'s status to ${status}${note ? ` ("${note}")` : ''}`,
+      details: `${currentUser ? currentUser.name : 'User'} updated ${targetName}'s status to ${status}${note ? ` ("${note}")` : ''}${returnDate && !isReturningToActive ? ` (Return: ${returnDate})` : ''}`,
     });
   };
 
@@ -480,6 +593,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         const updated = { ...act, ...partial, updatedAt: new Date().toISOString() };
         if (partial.status === 'completed' && act.status !== 'completed') {
           updated.completedAt = new Date().toISOString();
+          updated.completedBy = currentUser?.id;
         } else if (partial.status && partial.status !== 'completed') {
           updated.completedAt = undefined;
         }
@@ -490,14 +604,103 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     logAudit({ action: 'updated_action', targetType: 'action', targetId: id, details: `Updated action ${id}` });
   };
 
+  const completeAction = (id: string, comment?: string, output?: string) => {
+    const target = actions.find((a) => a.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const actorId = currentUser?.id || 'system';
+
+    setActions((prev) =>
+      prev.map((act) => {
+        if (act.id !== id) return act;
+        return {
+          ...act,
+          status: 'completed',
+          completedAt: now,
+          completedBy: actorId,
+          completionComment: comment?.trim() || undefined,
+          completionOutput: output?.trim() || undefined,
+          updatedAt: now,
+        };
+      })
+    );
+
+    const historyEntry: CompletionHistoryEntry = {
+      id: `ch_${Date.now()}`,
+      actionId: id,
+      actorId,
+      status: 'completed',
+      comment: comment?.trim() || undefined,
+      output: output?.trim() || undefined,
+      completedAt: now,
+      createdAt: now,
+    };
+    setCompletionHistory((prev) => [historyEntry, ...prev]);
+
+    logAudit({
+      action: 'completed_action',
+      targetType: 'action',
+      targetId: id,
+      details: `Completed action "${target.title}"${comment ? ` - "${comment}"` : ''}`,
+    });
+
+    if (target.ownerId !== actorId) {
+      addNotification({
+        recipientId: target.ownerId,
+        type: 'status_change',
+        title: 'Action Completed',
+        body: `${currentUser?.name || 'Someone'} marked "${target.title}" as completed`,
+        targetType: 'action',
+        targetId: id,
+      });
+    }
+  };
+
+  const reopenAction = (id: string) => {
+    const target = actions.find((a) => a.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const actorId = currentUser?.id || 'system';
+
+    setActions((prev) =>
+      prev.map((act) => {
+        if (act.id !== id) return act;
+        return {
+          ...act,
+          status: 'in_progress',
+          completedAt: undefined,
+          updatedAt: now,
+        };
+      })
+    );
+
+    const historyEntry: CompletionHistoryEntry = {
+      id: `ch_${Date.now()}`,
+      actionId: id,
+      actorId,
+      status: 'in_progress',
+      completedAt: target.completedAt || now,
+      reopenedAt: now,
+      createdAt: now,
+    };
+    setCompletionHistory((prev) => [historyEntry, ...prev]);
+
+    logAudit({
+      action: 'reopened_action',
+      targetType: 'action',
+      targetId: id,
+      details: `Reopened action "${target.title}"`,
+    });
+  };
+
   const toggleActionComplete = (id: string) => {
     const target = actions.find((a) => a.id === id);
     if (!target) return;
-    const isNowCompleted = target.status !== 'completed';
-    updateAction(id, {
-      status: isNowCompleted ? 'completed' : 'in_progress',
-      completedAt: isNowCompleted ? new Date().toISOString() : undefined,
-    });
+    if (target.status === 'completed') {
+      reopenAction(id);
+    } else {
+      completeAction(id);
+    }
   };
 
   const deleteAction = (id: string) => {
@@ -506,6 +709,127 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (target) {
       logAudit({ action: 'deleted_action', targetType: 'action', targetId: id, details: `Deleted action "${target.title}"` });
     }
+  };
+
+  // Timeline & History
+  const getQuarterFromDate = (dateStr?: string): string => {
+    if (!dateStr) return '2026-Q3';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return '2026-Q3';
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const q = Math.floor(month / 3) + 1;
+      return `${year}-Q${q}`;
+    } catch {
+      return '2026-Q3';
+    }
+  };
+
+  const getTimelineRecords = (targetQuarter?: string): TimelineRecord[] => {
+    const records: TimelineRecord[] = [];
+
+    // 1. Completed Actions
+    actions
+      .filter((a) => a.status === 'completed' && a.completedAt)
+      .forEach((a) => {
+        const date = a.completedAt!;
+        const quarter = getQuarterFromDate(date);
+        records.push({
+          id: `tl_act_${a.id}`,
+          type: 'action',
+          title: a.title,
+          date,
+          quarter,
+          actorId: a.completedBy || a.ownerId,
+          workingAreaId: a.workingAreaId,
+          details: a.notes,
+          comment: a.completionComment,
+          output: a.completionOutput,
+          rawRecord: a,
+          linkUrl: `/?highlight=${a.id}`,
+        });
+      });
+
+    // 2. Completed Milestones
+    milestones
+      .filter((m) => m.status === 'completed' && (m.completedAt || m.updatedAt))
+      .forEach((m) => {
+        const date = m.completedAt || m.updatedAt;
+        const quarter = getQuarterFromDate(date);
+        const kpi = kpis.find((k) => k.id === m.kpiId);
+        records.push({
+          id: `tl_ms_${m.id}`,
+          type: 'milestone',
+          title: m.name,
+          date,
+          quarter,
+          actorId: m.ownerId,
+          workingAreaId: m.workingAreaId,
+          details: m.description ? `${m.description} • Target: ${kpi?.name || 'KPI'}` : `Linked KPI: ${kpi?.name || 'KPI'}`,
+          rawRecord: m,
+          linkUrl: `/kpis?kpi=${m.kpiId}`,
+        });
+      });
+
+    // 3. Resolved Questions
+    questions
+      .filter((q) => q.status === 'resolved' && (q.resolvedAt || q.updatedAt))
+      .forEach((q) => {
+        const date = q.resolvedAt || q.updatedAt;
+        const quarter = getQuarterFromDate(date);
+        const acceptedAns = questionAnswers.find(
+          (ans) => ans.id === q.acceptedAnswerId || (ans.questionId === q.id && ans.isAccepted)
+        );
+        records.push({
+          id: `tl_q_${q.id}`,
+          type: 'question',
+          title: q.title,
+          date,
+          quarter,
+          actorId: q.askerId,
+          workingAreaId: q.workingAreaId,
+          details: q.details,
+          comment: acceptedAns ? `Accepted Solution: ${acceptedAns.body}` : undefined,
+          rawRecord: q,
+          linkUrl: `/questions?q=${q.id}`,
+        });
+      });
+
+    // 4. Past Events
+    calendarEvents
+      .filter((e) => new Date(e.startAt).getTime() <= Date.now())
+      .forEach((e) => {
+        const date = e.startAt;
+        const quarter = getQuarterFromDate(date);
+        records.push({
+          id: `tl_evt_${e.id}`,
+          type: 'event',
+          title: e.title,
+          date,
+          quarter,
+          actorId: e.createdBy,
+          details: e.description || e.location || 'Completed calendar event',
+          rawRecord: e,
+          linkUrl: `/calendar?event=${e.id}`,
+        });
+      });
+
+    const sorted = records.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    if (targetQuarter && targetQuarter !== 'all') {
+      return sorted.filter((r) => r.quarter === targetQuarter);
+    }
+
+    return sorted;
+  };
+
+  const getTimelineQuarters = (): string[] => {
+    const allRecords = getTimelineRecords();
+    const quarterSet = new Set<string>();
+    quarterSet.add(getQuarterFromDate(new Date().toISOString()));
+    allRecords.forEach((r) => quarterSet.add(r.quarter));
+    return Array.from(quarterSet).sort((a, b) => b.localeCompare(a));
   };
 
   // KPIs
@@ -930,20 +1254,26 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         actions,
         createAction,
         updateAction,
+        completeAction,
+        reopenAction,
         toggleActionComplete,
         deleteAction,
+        completionHistory,
+
+        getTimelineRecords,
+        getTimelineQuarters,
 
         kpis,
         createKPI,
         updateKPI,
         deleteKPI,
+        getKPIProgress,
 
         milestones,
         createMilestone,
         updateMilestone,
         toggleMilestoneComplete,
         deleteMilestone,
-        getKPIProgress,
 
         calendarCategories,
         createCalendarCategory,

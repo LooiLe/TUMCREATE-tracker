@@ -28,19 +28,23 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'asc' },
     });
 
-    const formatted = users.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      isAdministrator: u.isAdministrator,
-      availabilityStatus: u.availabilityStatus,
-      availabilityNote: u.availabilityNote || '',
-      returnDate: u.returnDate || undefined,
-      avatarUrl: u.avatarUrl || undefined,
-      institutionalId: u.institutionalId || undefined,
-      title: u.title || undefined,
-    }));
+    const todayStr = new Date().toISOString().split('T')[0];
+    const formatted = users.map((u) => {
+      const isExpired = !!(u.returnDate && u.returnDate <= todayStr && u.availabilityStatus !== 'active');
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        isAdministrator: u.isAdministrator,
+        availabilityStatus: isExpired ? 'active' : u.availabilityStatus,
+        availabilityNote: isExpired ? '' : (u.availabilityNote || ''),
+        returnDate: isExpired ? undefined : (u.returnDate || undefined),
+        avatarUrl: u.avatarUrl || undefined,
+        institutionalId: u.institutionalId || undefined,
+        title: u.title || undefined,
+      };
+    });
 
     return NextResponse.json({ success: true, data: formatted });
   } catch (err: any) {

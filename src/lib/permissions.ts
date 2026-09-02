@@ -40,8 +40,17 @@ export function canManageCalendarEvents(user: User | null): boolean {
 
 export function canResolveQuestion(user: User | null, question: Question): boolean {
   if (!user) return false;
-  if (isPIOrAdmin(user)) return true;
   return question.askerId === user.id;
+}
+
+export function canEditQuestion(user: User | null, question: Question): boolean {
+  if (!user) return false;
+  return question.askerId === user.id || isPIOrAdmin(user);
+}
+
+export function canDeleteQuestion(user: User | null, question: Question): boolean {
+  if (!user) return false;
+  return question.askerId === user.id || isPIOrAdmin(user);
 }
 
 /**

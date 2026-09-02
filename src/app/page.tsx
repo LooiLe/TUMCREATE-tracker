@@ -9,7 +9,10 @@ import {
   PRIORITY_CONFIG,
   ACTION_STATUS_CONFIG,
   AVAILABILITY_LABELS,
-  ROLE_LABELS
+  ROLE_LABELS,
+  TimelineRecord,
+  TimelineRecordType,
+  TIMELINE_TYPE_CONFIG
 } from '@/types';
 import {
   CheckSquare,
@@ -28,12 +31,21 @@ import {
   ArrowUp,
   Minus,
   ArrowDown,
+  ArrowUpDown,
   SlidersHorizontal,
   Edit2,
   Trash2,
   Layers,
   Sparkles,
-  HelpCircle
+  HelpCircle,
+  RotateCcw,
+  FileText,
+  Check,
+  Eye,
+  X,
+  History,
+  Target,
+  CalendarDays
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -45,8 +57,12 @@ export default function ActionsPage() {
     currentUser,
     createAction,
     updateAction,
+    completeAction,
+    reopenAction,
     toggleActionComplete,
     deleteAction,
+    getTimelineRecords,
+    getTimelineQuarters,
   } = useStore();
 
   // Filters & Views
@@ -56,11 +72,124 @@ export default function ActionsPage() {
   const [selectedPriority, setSelectedPriority] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [groupBy, setGroupBy] = useState<'person' | 'area' | 'none'>('person');
-  const [isCompletedOpen, setIsCompletedOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<
+    'priority_desc' | 'priority_asc' | 'dueDate_asc' | 'newest' | 'title_asc'
+  >('priority_desc');
+  const [isCompletedOpen, setIsCompletedOpen] = useState(true);
+
+  // Archive & Timeline State
+  const archiveQuarters = useMemo(() => getTimelineQuarters(), [getTimelineQuarters]);
+  const [selectedArchiveQuarter, setSelectedArchiveQuarter] = useState<string>(archiveQuarters[0] || '2026-Q3');
+  const [selectedArchiveType, setSelectedArchiveType] = useState<string>('all');
+  const [selectedArchiveAreaId, setSelectedArchiveAreaId] = useState<string>('all');
+  const [selectedArchiveActorId, setSelectedArchiveActorId] = useState<string>('all');
+  const [archiveSearchQuery, setArchiveSearchQuery] = useState('');
+  const [archiveSortOrder, setArchiveSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [selectedRecordForDetail, setSelectedRecordForDetail] = useState<TimelineRecord | null>(null);
+
+  // Fetch all records for the selected archive quarter
+  const rawArchiveRecords = useMemo(() => {
+    return getTimelineRecords(selectedArchiveQuarter);
+  }, [getTimelineRecords, selectedArchiveQuarter]);
+
+  // Archive metric counts
+  const archiveStats = useMemo(() => {
+    const total = rawArchiveRecords.length;
+    const actionsCount = rawArchiveRecords.filter((r) => r.type === 'action').length;
+    const milestonesCount = rawArchiveRecords.filter((r) => r.type === 'milestone').length;
+    const questionsCount = rawArchiveRecords.filter((r) => r.type === 'question').length;
+    const eventsCount = rawArchiveRecords.filter((r) => r.type === 'event').length;
+    return { total, actionsCount, milestonesCount, questionsCount, eventsCount };
+  }, [rawArchiveRecords]);
+
+  // Filtered Archive Records
+  const filteredArchiveRecords = useMemo(() => {
+    return rawArchiveRecords.filter((record) => {
+      if (selectedArchiveType !== 'all' && record.type !== selectedArchiveType) return false;
+      if (selectedArchiveAreaId !== 'all' && record.workingAreaId !== selectedArchiveAreaId) return false;
+      if (selectedArchiveActorId !== 'all' && record.actorId !== selectedArchiveActorId) return false;
+      if (archiveSearchQuery.trim()) {
+        const query = archiveSearchQuery.toLowerCase();
+        const titleMatch = record.title.toLowerCase().includes(query);
+        const detailsMatch = record.details?.toLowerCase().includes(query) || false;
+        const commentMatch = record.comment?.toLowerCase().includes(query) || false;
+        const outputMatch = record.output?.toLowerCase().includes(query) || false;
+        if (!titleMatch && !detailsMatch && !commentMatch && !outputMatch) return false;
+      }
+      return true;
+    });
+  }, [rawArchiveRecords, selectedArchiveType, selectedArchiveAreaId, selectedArchiveActorId, archiveSearchQuery]);
+
+  // Sorted Archive Records
+  const sortedArchiveRecords = useMemo(() => {
+    return [...filteredArchiveRecords].sort((a, b) => {
+      const timeA = new Date(a.date).getTime();
+      const timeB = new Date(b.date).getTime();
+      return archiveSortOrder === 'desc' ? timeB - timeA : timeA - timeB;
+    });
+  }, [filteredArchiveRecords, archiveSortOrder]);
+
+  const formatQuarterLabel = (qStr: string) => {
+    if (qStr === 'all') return 'All Quarters';
+    const [year, q] = qStr.split('-');
+    const isCurrent = archiveQuarters[0] === qStr;
+    return `${year} ${q}${isCurrent ? ' (Current)' : ''}`;
+  };
+
+  const getActorInfo = (actorId?: string) => {
+    if (!actorId) return null;
+    return users.find((u) => u.id === actorId);
+  };
+
+  const getAreaInfo = (areaId?: string) => {
+    if (!areaId) return null;
+    return workingAreas.find((w) => w.id === areaId);
+  };
+
+  // Completion Modal State
+  const [completingAction, setCompletingAction] = useState<ActionItem | null>(null);
+  const [completionNote, setCompletionNote] = useState('');
+  const [completionOutput, setCompletionOutput] = useState('');
+
+  // Action Detail Modal State
+  const [selectedActionForDetail, setSelectedActionForDetail] = useState<ActionItem | null>(null);
 
   // Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingAction, setEditingAction] = useState<ActionItem | null>(null);
+
+  // Completion Handlers
+  const handleInitiateCompletion = (action: ActionItem) => {
+    if (action.status === 'completed') {
+      if (isPIOrAdmin || action.ownerId === currentUser.id) {
+        reopenAction(action.id);
+      } else {
+        alert('Only the action owner, PI, or an administrator can reopen this action.');
+      }
+      return;
+    }
+    // Only the assigned user can mark an action as completed
+    if (action.ownerId !== currentUser.id) {
+      const ownerName = users.find((u) => u.id === action.ownerId)?.name || 'the assigned member';
+      alert(`Only ${ownerName} (the assigned owner) can mark this action as completed.`);
+      return;
+    }
+    setCompletingAction(action);
+    setCompletionNote('');
+    setCompletionOutput('');
+  };
+
+  const handleConfirmCompletion = (withNote: boolean) => {
+    if (!completingAction) return;
+    if (withNote) {
+      completeAction(completingAction.id, completionNote, completionOutput);
+    } else {
+      completeAction(completingAction.id);
+    }
+    setCompletingAction(null);
+    setCompletionNote('');
+    setCompletionOutput('');
+  };
 
   // Form State
   const [formTitle, setFormTitle] = useState('');
@@ -70,23 +199,27 @@ export default function ActionsPage() {
   const [formPriority, setFormPriority] = useState<ActionPriority>('medium');
   const [formStatus, setFormStatus] = useState<ActionStatus>('todo');
   const [formDueDate, setFormDueDate] = useState('');
+  const [formCompletionComment, setFormCompletionComment] = useState('');
+  const [formCompletionOutput, setFormCompletionOutput] = useState('');
 
   const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
 
-  // Open Create Modal
-  const handleOpenCreateModal = (prefillOwnerId?: string, prefillAreaId?: string) => {
+  // Open Create Modal (Single unified creation flow)
+  const handleOpenCreateModal = () => {
     setFormTitle('');
     setFormNotes('');
-    setFormOwnerId(prefillOwnerId || currentUser.id);
-    setFormWorkingAreaId(prefillAreaId || workingAreas[0]?.id || 'wa_1');
+    setFormOwnerId(currentUser.id); // Defaults to current user
+    setFormWorkingAreaId(workingAreas[0]?.id || 'wa_1');
     setFormPriority('medium');
     setFormStatus('todo');
     setFormDueDate('');
+    setFormCompletionComment('');
+    setFormCompletionOutput('');
     setEditingAction(null);
     setIsCreateModalOpen(true);
   };
 
-  // Open Edit Modal
+  // Open Edit Modal (Supports active and completed actions)
   const handleOpenEditModal = (action: ActionItem) => {
     // Permission check: PI/Admin or Action Owner
     if (!isPIOrAdmin && action.ownerId !== currentUser.id) {
@@ -100,6 +233,8 @@ export default function ActionsPage() {
     setFormPriority(action.priority);
     setFormStatus(action.status);
     setFormDueDate(action.dueDate || '');
+    setFormCompletionComment(action.completionComment || '');
+    setFormCompletionOutput(action.completionOutput || '');
     setEditingAction(action);
     setIsCreateModalOpen(true);
   };
@@ -118,6 +253,8 @@ export default function ActionsPage() {
         priority: formPriority,
         status: formStatus,
         dueDate: formDueDate || undefined,
+        completionComment: formStatus === 'completed' ? (formCompletionComment.trim() || undefined) : undefined,
+        completionOutput: formStatus === 'completed' ? (formCompletionOutput.trim() || undefined) : undefined,
       });
     } else {
       createAction({
@@ -140,6 +277,31 @@ export default function ActionsPage() {
     if (!dueDate) return false;
     const today = new Date().toISOString().split('T')[0];
     return dueDate < today;
+  };
+
+  // Sort Action Helper
+  const sortActions = (items: ActionItem[]) => {
+    return [...items].sort((a, b) => {
+      if (sortBy === 'priority_desc') {
+        return PRIORITY_CONFIG[a.priority].order - PRIORITY_CONFIG[b.priority].order;
+      }
+      if (sortBy === 'priority_asc') {
+        return PRIORITY_CONFIG[b.priority].order - PRIORITY_CONFIG[a.priority].order;
+      }
+      if (sortBy === 'dueDate_asc') {
+        if (!a.dueDate && !b.dueDate) return 0;
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return a.dueDate.localeCompare(b.dueDate);
+      }
+      if (sortBy === 'newest') {
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      }
+      if (sortBy === 'title_asc') {
+        return a.title.localeCompare(b.title);
+      }
+      return 0;
+    });
   };
 
   // Filtered Actions
@@ -188,9 +350,9 @@ export default function ActionsPage() {
     });
     return Array.from(map.entries()).map(([userId, acts]) => ({
       user: users.find((u) => u.id === userId)!,
-      actions: acts.sort((a, b) => PRIORITY_CONFIG[a.priority].order - PRIORITY_CONFIG[b.priority].order),
+      actions: sortActions(acts),
     })).filter((g) => g.user);
-  }, [activeActions, users]);
+  }, [activeActions, users, sortBy]);
 
   const groupedByArea = useMemo(() => {
     const map = new Map<string, ActionItem[]>();
@@ -202,9 +364,9 @@ export default function ActionsPage() {
     });
     return Array.from(map.entries()).map(([areaId, acts]) => ({
       area: workingAreas.find((w) => w.id === areaId)!,
-      actions: acts.sort((a, b) => PRIORITY_CONFIG[a.priority].order - PRIORITY_CONFIG[b.priority].order),
+      actions: sortActions(acts),
     })).filter((g) => g.area);
-  }, [activeActions, workingAreas]);
+  }, [activeActions, workingAreas, sortBy]);
 
   // Render Priority Pill
   const renderPriorityBadge = (priority: ActionPriority) => {
@@ -233,7 +395,7 @@ export default function ActionsPage() {
   };
 
   // Action Card Component
-  const ActionCard = ({ action }: { action: ActionItem }) => {
+  const ActionCard = ({ action, isAttentionItem }: { action: ActionItem; isAttentionItem?: boolean }) => {
     const owner = users.find((u) => u.id === action.ownerId);
     const area = workingAreas.find((w) => w.id === action.workingAreaId);
     const overdue = isOverdue(action.dueDate) && action.status !== 'completed';
@@ -250,14 +412,23 @@ export default function ActionsPage() {
         }`}
       >
         <div className="flex items-start gap-3">
-          {/* Completion Checkbox */}
+          {/* Completion Checkbox (Only assignee can mark completed) */}
           <button
-            onClick={() => toggleActionComplete(action.id)}
-            title={action.status === 'completed' ? 'Mark as incomplete' : 'Mark as completed'}
+            onClick={() => handleInitiateCompletion(action)}
+            disabled={action.status !== 'completed' && action.ownerId !== currentUser.id}
+            title={
+              action.status === 'completed'
+                ? 'Click to reopen action'
+                : action.ownerId !== currentUser.id
+                ? `Only assigned member (${owner?.name || 'Assignee'}) can mark this completed`
+                : 'Click to complete action'
+            }
             className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
               action.status === 'completed'
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : 'border-zinc-300 dark:border-zinc-600 hover:border-blue-500 dark:hover:border-blue-400 text-transparent hover:text-zinc-400'
+                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                : action.ownerId !== currentUser.id
+                ? 'border-zinc-200 dark:border-zinc-700 bg-zinc-100/60 dark:bg-zinc-800/60 text-transparent cursor-not-allowed opacity-50'
+                : 'border-zinc-300 dark:border-zinc-600 hover:border-emerald-500 dark:hover:border-emerald-400 text-transparent hover:text-emerald-500 cursor-pointer'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5 fill-current" />
@@ -267,37 +438,25 @@ export default function ActionsPage() {
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2">
               <h4
-                className={`text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 leading-snug break-words ${
+                onClick={() => setSelectedActionForDetail(action)}
+                className={`text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 leading-snug break-words cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors ${
                   action.status === 'completed' ? 'line-through text-zinc-400 dark:text-zinc-500' : ''
                 }`}
+                title="Click to view full details"
               >
                 {action.title}
               </h4>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-1 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                {canEdit && (
-                  <button
-                    onClick={() => handleOpenEditModal(action)}
-                    title="Edit action"
-                    className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                {isPIOrAdmin && (
-                  <button
-                    onClick={() => {
-                      if (confirm(`Delete action: "${action.title}"?`)) {
-                        deleteAction(action.id);
-                      }
-                    }}
-                    title="Delete action"
-                    className="p-1 text-zinc-400 hover:text-rose-600 rounded"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
+              {/* Action Buttons: View button only */}
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedActionForDetail(action)}
+                  title="View full action details"
+                  className="p-1 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition-colors"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
 
@@ -306,6 +465,36 @@ export default function ActionsPage() {
               <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed line-clamp-2">
                 {action.notes}
               </p>
+            )}
+
+            {/* Completed Progress Note & Output Summary */}
+            {action.status === 'completed' && (action.completionComment || action.completionOutput || action.completedAt) && (
+              <div className="mt-2.5 pt-2 border-t border-emerald-100 dark:border-emerald-950/60 bg-emerald-50/50 dark:bg-emerald-950/30 rounded-lg p-2.5 text-xs">
+                <div className="flex items-center justify-between text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold mb-1">
+                  <div className="flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Completed {action.completedAt ? new Date(action.completedAt).toLocaleDateString() : ''}</span>
+                    {action.completedBy && (
+                      <span className="text-[10px] text-emerald-700/80 font-normal">
+                        by {users.find((u) => u.id === action.completedBy)?.name || 'Member'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {action.completionComment && (
+                  <p className="text-zinc-700 dark:text-zinc-300 mt-1 italic text-[11px] leading-relaxed">
+                    &ldquo;{action.completionComment}&rdquo;
+                  </p>
+                )}
+
+                {action.completionOutput && (
+                  <div className="mt-1.5 text-[11px] text-zinc-600 dark:text-zinc-300 flex items-start gap-1 bg-white/70 dark:bg-zinc-900/60 rounded px-2 py-1 border border-emerald-200/50 dark:border-emerald-900/40">
+                    <span className="font-semibold text-emerald-800 dark:text-emerald-300 shrink-0">Output:</span>
+                    <span className="break-all">{action.completionOutput}</span>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Meta Tags */}
@@ -350,6 +539,17 @@ export default function ActionsPage() {
                   <Calendar className="w-3 h-3 shrink-0" />
                   <span>{overdue ? `Overdue (${action.dueDate})` : `Due ${action.dueDate}`}</span>
                 </span>
+              )}
+
+              {/* Blocker Shortcut to Questions Hub */}
+              {action.status === 'blocked' && (
+                <Link
+                  href={`/questions?actionId=${action.id}&areaId=${action.workingAreaId}`}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/80 px-2 py-0.5 rounded-md hover:bg-rose-200 dark:hover:bg-rose-900/60 transition-colors border border-rose-200 dark:border-rose-800"
+                >
+                  <HelpCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                  <span>Resolve in Questions</span>
+                </Link>
               )}
             </div>
           </div>
@@ -493,7 +693,7 @@ export default function ActionsPage() {
           </div>
 
           {/* Secondary Dropdown Filters */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
             {/* Owner Filter */}
             <select
               value={selectedOwnerId}
@@ -547,6 +747,19 @@ export default function ActionsPage() {
               <option value="blocked">Blocked</option>
               <option value="completed">Completed</option>
             </select>
+
+            {/* Sort Order Selector */}
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50/50 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200 font-medium focus:outline-hidden col-span-2 sm:col-span-1"
+            >
+              <option value="priority_desc">Sort: Priority (Urgent &rarr; Low)</option>
+              <option value="priority_asc">Sort: Priority (Low &rarr; Urgent)</option>
+              <option value="dueDate_asc">Sort: Due Date (Earliest)</option>
+              <option value="newest">Sort: Recently Added</option>
+              <option value="title_asc">Sort: Title (A &rarr; Z)</option>
+            </select>
           </div>
         </div>
 
@@ -558,10 +771,13 @@ export default function ActionsPage() {
               <h2 className="text-xs sm:text-sm font-bold text-rose-950 dark:text-rose-200 uppercase tracking-wider">
                 Attention Needed ({attentionActions.length} Actions)
               </h2>
+              <span className="text-[10px] font-medium text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/60 px-2 py-0.5 rounded-md ml-auto">
+                Urgent, overdue, or blocked
+              </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {attentionActions.map((act) => (
-                <ActionCard key={`att_${act.id}`} action={act} />
+                <ActionCard key={`att_${act.id}`} action={act} isAttentionItem />
               ))}
             </div>
           </div>
@@ -570,30 +786,35 @@ export default function ActionsPage() {
         {/* Section 2: Active Actions List */}
         <div className="space-y-6">
           {activeActions.length === 0 ? (
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center">
-              <CheckSquare className="w-10 h-10 text-zinc-300 dark:text-zinc-600 mx-auto mb-2" />
-              <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No active actions matching filters</h3>
-              <p className="text-xs text-zinc-500 mt-1 max-w-sm mx-auto">
-                All filtered actions are completed or no items match your search. Create a new action or reset filters.
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-12 text-center shadow-xs">
+              <div className="w-12 h-12 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-3 text-zinc-400">
+                <CheckSquare className="w-6 h-6" />
+              </div>
+              <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1">
+                No active actions found
+              </h3>
+              <p className="text-xs text-zinc-500 max-w-sm mx-auto mb-4">
+                No actions match your current filter criteria or all actions have been completed.
               </p>
               <button
                 onClick={() => handleOpenCreateModal()}
-                className="mt-4 px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors"
               >
-                Create Action
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create New Action</span>
               </button>
             </div>
           ) : groupBy === 'person' ? (
             /* Group By Person */
             groupedByPerson.map((grp) => {
               if (grp.actions.length === 0) return null;
-              const statusCfg = AVAILABILITY_LABELS[grp.user.availabilityStatus];
+              const avail = AVAILABILITY_LABELS[grp.user.availabilityStatus || 'active'];
 
               return (
                 <div key={grp.user.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
                   <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs overflow-hidden">
+                      <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs overflow-hidden">
                         {grp.user.avatarUrl ? (
                           <img src={grp.user.avatarUrl} alt={grp.user.name} className="w-full h-full object-cover" />
                         ) : (
@@ -603,21 +824,15 @@ export default function ActionsPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.user.name}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusCfg.badgeClass}`}>
-                            {statusCfg.label}
+                          <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-md border ${avail.badgeClass}`}>
+                            {avail.label}
                           </span>
                         </div>
-                        <div className="text-[10px] text-zinc-400">{ROLE_LABELS[grp.user.role]}</div>
+                        <div className="text-[11px] text-zinc-400">
+                          {ROLE_LABELS[grp.user.role]} · {grp.actions.length} assigned action{grp.actions.length !== 1 ? 's' : ''}
+                        </div>
                       </div>
                     </div>
-
-                    <button
-                      onClick={() => handleOpenCreateModal(grp.user.id)}
-                      className="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Action</span>
-                    </button>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -641,14 +856,6 @@ export default function ActionsPage() {
                       <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
                       <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
                     </div>
-
-                    <button
-                      onClick={() => handleOpenCreateModal(undefined, grp.area.id)}
-                      className="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Action</span>
-                    </button>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -662,42 +869,464 @@ export default function ActionsPage() {
           ) : (
             /* Flat List */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {activeActions.map((act) => (
+              {sortActions(activeActions).map((act) => (
                 <ActionCard key={act.id} action={act} />
               ))}
             </div>
           )}
         </div>
 
-        {/* Section 3: Collapsible Completed Actions */}
-        {completedActions.length > 0 && (
-          <div className="mt-8 border-t border-zinc-200 dark:border-zinc-800 pt-6">
-            <button
-              onClick={() => setIsCompletedOpen(!isCompletedOpen)}
-              className="flex items-center justify-between w-full p-3 bg-zinc-100 dark:bg-zinc-900/60 rounded-xl text-left hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 transition-colors"
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
-                  Completed Actions Archive ({completedActions.length})
-                </span>
+        {/* Section 3: Completed Actions & Quarterly Timeline Archive */}
+        <div id="archive" className="mt-10 border-t border-zinc-200 dark:border-zinc-800 pt-8">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden">
+            {/* Header Accordion Bar */}
+            <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/50">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <History className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white tracking-tight">
+                      Completed Actions & History Archive
+                    </h2>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                      {archiveStats.actionsCount} Actions · {rawArchiveRecords.length} Items
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Traceable quarterly archive of completed deliverables, reached milestones, resolved blockers, and past events.
+                  </p>
+                </div>
               </div>
-              <ChevronDown
-                className={`w-4 h-4 text-zinc-500 transition-transform ${isCompletedOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
 
+              <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsCompletedOpen(!isCompletedOpen)}
+                  className="p-2 rounded-xl text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  title={isCompletedOpen ? 'Collapse archive' : 'Expand archive'}
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${isCompletedOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Archive Body */}
             {isCompletedOpen && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 animate-in fade-in">
-                {completedActions.map((act) => (
-                  <ActionCard key={act.id} action={act} />
-                ))}
+              <div className="p-4 sm:p-6 space-y-6">
+                {/* Full Quarterly Timeline Stream View */}
+                <div className="space-y-6">
+                    {/* Quarter Selector Tabs */}
+                    <div className="bg-zinc-50 dark:bg-zinc-850/60 border border-zinc-200 dark:border-zinc-800 rounded-xl p-2.5 sm:p-3">
+                      <div className="flex items-center justify-between gap-2 mb-2 px-1">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                          <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Reporting Quarter</span>
+                        </div>
+                        <span className="text-[11px] text-zinc-400">
+                          Workspace timezone aligned
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        {archiveQuarters.map((q) => {
+                          const isSelected = selectedArchiveQuarter === q;
+                          return (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setSelectedArchiveQuarter(q)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                isSelected
+                                  ? 'bg-blue-600 text-white shadow-xs scale-100'
+                                  : 'bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200/80 dark:border-zinc-700'
+                              }`}
+                            >
+                              {formatQuarterLabel(q)}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedArchiveQuarter('all')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            selectedArchiveQuarter === 'all'
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200/80 dark:border-zinc-700'
+                          }`}
+                        >
+                          All Quarters
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 4 Metric Summary Cards */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="bg-emerald-50/30 dark:bg-emerald-950/10 border border-emerald-200 dark:border-emerald-950/60 rounded-xl p-3 shadow-xs">
+                        <div className="flex items-center justify-between">
+                          <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                            <CheckSquare className="w-3.5 h-3.5" />
+                            <span>Actions Done</span>
+                          </div>
+                          <span className="text-[10px] text-emerald-600/80 font-medium">Logged</span>
+                        </div>
+                        <div className="text-2xl font-bold text-emerald-900 dark:text-emerald-200 mt-1">
+                          {archiveStats.actionsCount}
+                        </div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">With notes & outputs</div>
+                      </div>
+
+                      <div className="bg-blue-50/30 dark:bg-blue-950/10 border border-blue-200 dark:border-blue-950/60 rounded-xl p-3 shadow-xs">
+                        <div className="flex items-center justify-between">
+                          <div className="text-[11px] font-semibold text-blue-800 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1">
+                            <Target className="w-3.5 h-3.5" />
+                            <span>Milestones</span>
+                          </div>
+                          <span className="text-[10px] text-blue-600/80 font-medium">Reached</span>
+                        </div>
+                        <div className="text-2xl font-bold text-blue-900 dark:text-blue-200 mt-1">
+                          {archiveStats.milestonesCount}
+                        </div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">KPI outcome checkpoints</div>
+                      </div>
+
+                      <div className="bg-purple-50/30 dark:bg-purple-950/10 border border-purple-200 dark:border-purple-950/60 rounded-xl p-3 shadow-xs">
+                        <div className="flex items-center justify-between">
+                          <div className="text-[11px] font-semibold text-purple-800 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1">
+                            <HelpCircle className="w-3.5 h-3.5" />
+                            <span>Blockers Solved</span>
+                          </div>
+                          <span className="text-[10px] text-purple-600/80 font-medium">Resolved</span>
+                        </div>
+                        <div className="text-2xl font-bold text-purple-900 dark:text-purple-200 mt-1">
+                          {archiveStats.questionsCount}
+                        </div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">Team technical solutions</div>
+                      </div>
+
+                      <div className="bg-amber-50/30 dark:bg-amber-950/10 border border-amber-200 dark:border-amber-950/60 rounded-xl p-3 shadow-xs">
+                        <div className="flex items-center justify-between">
+                          <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5" />
+                            <span>Past Events</span>
+                          </div>
+                          <span className="text-[10px] text-amber-600/80 font-medium">Conducted</span>
+                        </div>
+                        <div className="text-2xl font-bold text-amber-900 dark:text-amber-200 mt-1">
+                          {archiveStats.eventsCount}
+                        </div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">Reviews, trials, demos</div>
+                      </div>
+                    </div>
+
+                    {/* Filter & Search Toolbar */}
+                    <div className="bg-zinc-50 dark:bg-zinc-850/60 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div className="relative lg:col-span-2">
+                          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                          <input
+                            type="text"
+                            value={archiveSearchQuery}
+                            onChange={(e) => setArchiveSearchQuery(e.target.value)}
+                            placeholder="Search archive titles, notes, outputs..."
+                            className="w-full text-xs pl-9 pr-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+
+                        <div>
+                          <select
+                            value={selectedArchiveType}
+                            onChange={(e) => setSelectedArchiveType(e.target.value)}
+                            className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          >
+                            <option value="all">All Types ({archiveStats.total})</option>
+                            <option value="action">Actions Completed ({archiveStats.actionsCount})</option>
+                            <option value="milestone">Milestones Reached ({archiveStats.milestonesCount})</option>
+                            <option value="question">Blockers Resolved ({archiveStats.questionsCount})</option>
+                            <option value="event">Past Events ({archiveStats.eventsCount})</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <select
+                            value={selectedArchiveAreaId}
+                            onChange={(e) => setSelectedArchiveAreaId(e.target.value)}
+                            className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          >
+                            <option value="all">All Working Areas</option>
+                            {workingAreas.map((area) => (
+                              <option key={area.id} value={area.id}>
+                                {area.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <select
+                            value={selectedArchiveActorId}
+                            onChange={(e) => setSelectedArchiveActorId(e.target.value)}
+                            className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          >
+                            <option value="all">All Team Members</option>
+                            {users.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Sub-bar */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-500">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                            Quarter: {formatQuarterLabel(selectedArchiveQuarter)}
+                          </span>
+                          <span>·</span>
+                          <span>Showing {sortedArchiveRecords.length} records</span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setArchiveSortOrder(archiveSortOrder === 'desc' ? 'asc' : 'desc')}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+                          >
+                            <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
+                            <span>{archiveSortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Timeline Stream */}
+                    {sortedArchiveRecords.length === 0 ? (
+                      <div className="bg-zinc-50 dark:bg-zinc-850/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center">
+                        <History className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
+                        <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-1">
+                          No activity recorded matching criteria
+                        </h3>
+                        <p className="text-[11px] text-zinc-500 max-w-sm mx-auto mb-3">
+                          No records match your filters for {formatQuarterLabel(selectedArchiveQuarter)}.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedArchiveType('all');
+                            setSelectedArchiveAreaId('all');
+                            setSelectedArchiveActorId('all');
+                            setArchiveSearchQuery('');
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
+                        >
+                          Reset Filters
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="relative pl-6 sm:pl-8 border-l-2 border-zinc-200 dark:border-zinc-800 space-y-4">
+                        {sortedArchiveRecords.map((record) => {
+                          const typeConfig = TIMELINE_TYPE_CONFIG[record.type];
+                          const actor = getActorInfo(record.actorId);
+                          const area = getAreaInfo(record.workingAreaId);
+                          const dateObj = new Date(record.date);
+                          const formattedDate = !isNaN(dateObj.getTime())
+                            ? dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                            : record.date;
+
+                          return (
+                            <div key={record.id} className="relative group">
+                              {/* Timeline Pin */}
+                              <div
+                                className="absolute -left-[31px] sm:-left-[39px] top-4 w-6 h-6 rounded-full border-2 border-white dark:border-zinc-900 flex items-center justify-center text-white shadow-xs"
+                                style={{ backgroundColor: typeConfig.color }}
+                              >
+                                {record.type === 'action' && <CheckSquare className="w-3 h-3" />}
+                                {record.type === 'milestone' && <Target className="w-3 h-3" />}
+                                {record.type === 'question' && <HelpCircle className="w-3 h-3" />}
+                                {record.type === 'event' && <Calendar className="w-3 h-3" />}
+                              </div>
+
+                              {/* Timeline Card */}
+                              <div className="bg-white dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700/70 hover:border-zinc-300 dark:hover:border-zinc-600 rounded-xl p-4 shadow-xs transition-all">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                                      <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${typeConfig.badgeClass}`}>
+                                        {typeConfig.label}
+                                      </span>
+
+                                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
+                                        {formattedDate}
+                                      </span>
+
+                                      {area && (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800/60 px-2 py-0.5 rounded-md border border-zinc-200/60 dark:border-zinc-700/60">
+                                          <Tag className="w-3 h-3 text-zinc-400" />
+                                          <span>{area.name}</span>
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-snug">
+                                      {record.title}
+                                    </h3>
+
+                                    {record.details && (
+                                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
+                                        {record.details}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedRecordForDetail(record)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2.5 py-1.5 rounded-lg shrink-0 transition-colors cursor-pointer"
+                                  >
+                                    <span>View Details</span>
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+
+                                {(record.comment || record.output) && (
+                                  <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700/60 space-y-1.5">
+                                    {record.comment && (
+                                      <div className="p-2.5 bg-zinc-50 dark:bg-zinc-900/50 rounded-xl border border-zinc-200/60 dark:border-zinc-800 text-xs">
+                                        <span className="font-semibold text-zinc-800 dark:text-zinc-200 block mb-0.5">
+                                          {record.type === 'question' ? 'Accepted Solution:' : 'Progress Summary:'}
+                                        </span>
+                                        <p className="text-zinc-600 dark:text-zinc-300 italic text-[11px] leading-relaxed">
+                                          &ldquo;{record.comment}&rdquo;
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {record.output && (
+                                      <div className="flex items-start gap-1.5 p-2 bg-emerald-50/50 dark:bg-emerald-950/30 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 text-xs">
+                                        <span className="font-semibold text-emerald-800 dark:text-emerald-300 shrink-0">Deliverable / Output:</span>
+                                        <span className="text-zinc-700 dark:text-zinc-300 font-medium break-all">{record.output}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {actor && (
+                                  <div className="mt-3 pt-2 border-t border-zinc-100 dark:border-zinc-700/60 flex items-center justify-between text-xs text-zinc-500">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                                        {actor.avatarUrl ? (
+                                          <img src={actor.avatarUrl} alt={actor.name} className="w-full h-full object-cover" />
+                                        ) : (
+                                          actor.name.charAt(0)
+                                        )}
+                                      </div>
+                                      <span className="font-medium text-zinc-700 dark:text-zinc-300">{actor.name}</span>
+                                      <span className="text-[11px] text-zinc-400">({ROLE_LABELS[actor.role]})</span>
+                                    </div>
+                                    <span className="text-[11px] text-zinc-400">{record.quarter}</span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
               </div>
             )}
           </div>
-        )}
+        </div>
 
       </div>
+
+      {/* Action Completion Modal */}
+      {completingAction && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Complete Action
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Record optional progress notes and deliverables for quarterly project tracking.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl border border-zinc-200/70 dark:border-zinc-800 text-xs mb-4">
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{completingAction.title}</span>
+              <div className="text-zinc-500 dark:text-zinc-400 text-[11px] mt-0.5">
+                Assigned to {users.find((u) => u.id === completingAction.ownerId)?.name || 'Member'}
+              </div>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Progress Note / Accomplishment (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={completionNote}
+                  onChange={(e) => setCompletionNote(e.target.value)}
+                  placeholder="e.g. Completed benchmark testing and verified <18ms latency across test cases..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Output / Deliverable Link (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={completionOutput}
+                  onChange={(e) => setCompletionOutput(e.target.value)}
+                  placeholder="e.g. PR #48, Report PDF v1.2, or test suite log URL"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setCompletingAction(null)}
+                  className="w-full sm:w-auto px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg"
+                >
+                  Cancel
+                </button>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmCompletion(false)}
+                    className="w-full sm:w-auto px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-lg"
+                  >
+                    Complete without Note
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmCompletion(true)}
+                    className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm"
+                  >
+                    Save & Complete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Action Modal */}
       {isCreateModalOpen && (
@@ -731,19 +1360,25 @@ export default function ActionsPage() {
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                     Owner <span className="text-red-500">*</span>
+                    {!isPIOrAdmin && <span className="text-zinc-400 font-normal ml-1">(Assigned to you)</span>}
                   </label>
-                  <select
-                    disabled={!isPIOrAdmin && editingAction?.ownerId !== currentUser.id}
-                    value={formOwnerId}
-                    onChange={(e) => setFormOwnerId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({ROLE_LABELS[u.role]})
-                      </option>
-                    ))}
-                  </select>
+                  {isPIOrAdmin ? (
+                    <select
+                      value={formOwnerId}
+                      onChange={(e) => setFormOwnerId(e.target.value)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({ROLE_LABELS[u.role]})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 font-medium">
+                      {currentUser.name} ({ROLE_LABELS[currentUser.role]})
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -755,9 +1390,9 @@ export default function ActionsPage() {
                     onChange={(e) => setFormWorkingAreaId(e.target.value)}
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   >
-                    {workingAreas.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
+                    {workingAreas.map((area) => (
+                      <option key={area.id} value={area.id}>
+                        {area.name}
                       </option>
                     ))}
                   </select>
@@ -774,10 +1409,10 @@ export default function ActionsPage() {
                     onChange={(e) => setFormPriority(e.target.value as ActionPriority)}
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="urgent">🔴 Urgent</option>
-                    <option value="high">🟠 High</option>
-                    <option value="medium">🔵 Medium</option>
-                    <option value="low">⚪ Low</option>
+                    <option value="urgent">Urgent</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
                   </select>
                 </div>
 
@@ -823,6 +1458,39 @@ export default function ActionsPage() {
                 />
               </div>
 
+              {/* Completion Progress Note & Deliverable Output when status is completed */}
+              {formStatus === 'completed' && (
+                <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 space-y-3">
+                  <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wider">
+                    Completion Record Details
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Progress Note / Solution Summary (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formCompletionComment}
+                      onChange={(e) => setFormCompletionComment(e.target.value)}
+                      placeholder="e.g. Completed benchmark testing and verified <18ms latency..."
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Deliverable / Output Link (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={formCompletionOutput}
+                      onChange={(e) => setFormCompletionOutput(e.target.value)}
+                      placeholder="e.g. PR #48, Report PDF v1.2, or test suite log URL"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
                 <button
                   type="button"
@@ -842,6 +1510,362 @@ export default function ActionsPage() {
           </div>
         </div>
       )}
+
+      {/* Action Detail Modal */}
+      {selectedActionForDetail && (() => {
+        const owner = users.find((u) => u.id === selectedActionForDetail.ownerId);
+        const creator = users.find((u) => u.id === selectedActionForDetail.createdBy);
+        const completedByUser = selectedActionForDetail.completedBy
+          ? users.find((u) => u.id === selectedActionForDetail.completedBy)
+          : null;
+        const area = workingAreas.find((w) => w.id === selectedActionForDetail.workingAreaId);
+        const canEdit = isPIOrAdmin || selectedActionForDetail.ownerId === currentUser.id;
+        const overdue = isOverdue(selectedActionForDetail.dueDate) && selectedActionForDetail.status !== 'completed';
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-xl w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+              
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  {renderPriorityBadge(selectedActionForDetail.priority)}
+                  {renderStatusBadge(selectedActionForDetail.status)}
+                  {area && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
+                      <Tag className="w-3 h-3 text-zinc-400" />
+                      <span>{area.name}</span>
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedActionForDetail(null)}
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Title & Date */}
+              <div className="mt-4">
+                <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-snug">
+                  {selectedActionForDetail.title}
+                </h2>
+
+                {selectedActionForDetail.dueDate && (
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                    <span className={overdue ? 'text-rose-600 font-semibold' : ''}>
+                      {overdue ? `Overdue (${selectedActionForDetail.dueDate})` : `Due ${selectedActionForDetail.dueDate}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Metadata Info Box */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 text-xs">
+                <div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Assigned Owner</div>
+                  {owner ? (
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        {owner.avatarUrl ? (
+                          <img src={owner.avatarUrl} alt={owner.name} className="w-full h-full object-cover" />
+                        ) : (
+                          owner.name.charAt(0)
+                        )}
+                      </div>
+                      <div>
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">{owner.name}</span>
+                        <span className="text-[11px] text-zinc-400 ml-1">({ROLE_LABELS[owner.role]})</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-zinc-500 mt-1 block">Unassigned</span>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Created / Area</div>
+                  <div className="mt-1 text-zinc-700 dark:text-zinc-300 font-medium">
+                    {area?.name || 'General Area'} {creator ? `· by ${creator.name}` : ''}
+                  </div>
+                </div>
+              </div>
+
+              {/* Context Notes */}
+              {selectedActionForDetail.notes && (
+                <div className="mt-4">
+                  <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                    Notes & Supporting Context
+                  </div>
+                  <div className="p-3 bg-white dark:bg-zinc-800/60 rounded-xl border border-zinc-200/70 dark:border-zinc-700/70 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                    {selectedActionForDetail.notes}
+                  </div>
+                </div>
+              )}
+
+              {/* Completed Details (Progress Comment & Deliverable Output) */}
+              {selectedActionForDetail.status === 'completed' && (
+                <div className="mt-4 p-3.5 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 text-xs space-y-2">
+                  <div className="flex items-center justify-between font-semibold text-emerald-800 dark:text-emerald-300">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>Completed {selectedActionForDetail.completedAt ? new Date(selectedActionForDetail.completedAt).toLocaleDateString() : ''}</span>
+                    </div>
+                    {completedByUser && (
+                      <span className="text-[11px] text-emerald-700/80 font-normal">
+                        by {completedByUser.name}
+                      </span>
+                    )}
+                  </div>
+
+                  {selectedActionForDetail.completionComment && (
+                    <div>
+                      <div className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 uppercase tracking-wider mb-0.5">
+                        Final Progress Note:
+                      </div>
+                      <p className="text-zinc-800 dark:text-zinc-200 italic leading-relaxed">
+                        &ldquo;{selectedActionForDetail.completionComment}&rdquo;
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedActionForDetail.completionOutput && (
+                    <div className="pt-2 border-t border-emerald-200/50 dark:border-emerald-900/30 flex items-start gap-1.5">
+                      <span className="font-bold text-emerald-900 dark:text-emerald-200 shrink-0">Output / Deliverable:</span>
+                      <span className="text-zinc-800 dark:text-zinc-200 break-all">{selectedActionForDetail.completionOutput}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Footer Action Buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  {selectedActionForDetail.status === 'completed' && (isPIOrAdmin || selectedActionForDetail.ownerId === currentUser.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reopenAction(selectedActionForDetail.id);
+                        setSelectedActionForDetail(null);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-xl flex items-center gap-1 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reopen Action</span>
+                    </button>
+                  )}
+
+                  {selectedActionForDetail.status !== 'completed' && selectedActionForDetail.ownerId === currentUser.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const act = selectedActionForDetail;
+                        setSelectedActionForDetail(null);
+                        handleInitiateCompletion(act);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Mark Completed</span>
+                    </button>
+                  )}
+
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const act = selectedActionForDetail;
+                        setSelectedActionForDetail(null);
+                        handleOpenEditModal(act);
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-xl flex items-center gap-1 transition-colors"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (confirm(`Delete action: "${selectedActionForDetail.title}"?`)) {
+                          deleteAction(selectedActionForDetail.id);
+                          setSelectedActionForDetail(null);
+                        }
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-xl flex items-center gap-1 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedActionForDetail(null)}
+                  className="px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-xl ml-auto"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Timeline Record Detail Modal */}
+      {selectedRecordForDetail && (() => {
+        const typeCfg = TIMELINE_TYPE_CONFIG[selectedRecordForDetail.type];
+        const actor = getActorInfo(selectedRecordForDetail.actorId);
+        const area = getAreaInfo(selectedRecordForDetail.workingAreaId);
+        const dateObj = new Date(selectedRecordForDetail.date);
+        const formattedDate = !isNaN(dateObj.getTime())
+          ? dateObj.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+          : selectedRecordForDetail.date;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-xl w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+              
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border ${typeCfg.badgeClass}`}>
+                    {typeCfg.label}
+                  </span>
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
+                    {selectedRecordForDetail.quarter}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecordForDetail(null)}
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Title & Date */}
+              <div className="mt-4">
+                <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-snug">
+                  {selectedRecordForDetail.title}
+                </h2>
+                <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                  <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>{formattedDate}</span>
+                </div>
+              </div>
+
+              {/* Metadata Badges */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 text-xs">
+                <div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Responsible Person</div>
+                  {actor ? (
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        {actor.avatarUrl ? (
+                          <img src={actor.avatarUrl} alt={actor.name} className="w-full h-full object-cover" />
+                        ) : (
+                          actor.name.charAt(0)
+                        )}
+                      </div>
+                      <div>
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">{actor.name}</span>
+                        <span className="text-[11px] text-zinc-400 ml-1">({ROLE_LABELS[actor.role]})</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-zinc-500 mt-1 block">Project Team</span>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Working Area</div>
+                  {area ? (
+                    <div className="flex items-center gap-1 mt-1 text-zinc-800 dark:text-zinc-200 font-semibold">
+                      <Tag className="w-3.5 h-3.5 text-blue-600" />
+                      <span>{area.name}</span>
+                    </div>
+                  ) : (
+                    <span className="text-zinc-500 mt-1 block">General Project Scope</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Description / Details */}
+              {selectedRecordForDetail.details && (
+                <div className="mt-4">
+                  <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                    Activity Context & Details
+                  </div>
+                  <div className="p-3 bg-white dark:bg-zinc-800/60 rounded-xl border border-zinc-200/70 dark:border-zinc-700/70 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                    {selectedRecordForDetail.details}
+                  </div>
+                </div>
+              )}
+
+              {/* Final Comment / Progress Summary */}
+              {selectedRecordForDetail.comment && (
+                <div className="mt-4">
+                  <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                    {selectedRecordForDetail.type === 'question' ? 'Accepted Solution' : 'Completion & Progress Note'}
+                  </div>
+                  <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed italic">
+                    &ldquo;{selectedRecordForDetail.comment}&rdquo;
+                  </div>
+                </div>
+              )}
+
+              {/* Deliverable / Output Link */}
+              {selectedRecordForDetail.output && (
+                <div className="mt-4">
+                  <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                    Output & Artifact Summary
+                  </div>
+                  <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200/70 dark:border-zinc-700/70 text-xs flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 break-all">{selectedRecordForDetail.output}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Footer Actions */}
+              <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecordForDetail(null)}
+                  className="px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+
+                {selectedRecordForDetail.type === 'action' && (isPIOrAdmin || selectedRecordForDetail.actorId === currentUser.id) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const raw = selectedRecordForDetail.rawRecord as ActionItem;
+                      const targetAction = actions.find((a) => a.id === raw.id) || raw;
+                      setSelectedRecordForDetail(null);
+                      handleOpenEditModal(targetAction);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    <span>Edit Action</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

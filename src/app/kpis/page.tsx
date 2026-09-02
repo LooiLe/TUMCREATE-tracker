@@ -26,8 +26,10 @@ import {
   Edit2,
   Trash2,
   Sparkles,
-  Award
+  Award,
+  HelpCircle
 } from 'lucide-react';
+import Link from 'next/link';
 
 export default function KPIsPage() {
   const {
@@ -431,6 +433,16 @@ export default function KPIsPage() {
                                     <Calendar className="w-3 h-3 text-zinc-400" />
                                     <span>{ms.targetDate}</span>
                                   </span>
+                                )}
+
+                                {ms.status === 'blocked' && (
+                                  <Link
+                                    href={`/questions?milestoneId=${ms.id}&areaId=${ms.workingAreaId || ''}`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/80 px-2 py-0.5 rounded-md hover:bg-rose-200 dark:hover:bg-rose-900/60 transition-colors border border-rose-200 dark:border-rose-800"
+                                  >
+                                    <HelpCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                    <span>Resolve Blocker</span>
+                                  </Link>
                                 )}
 
                                 {isPIOrAdmin && (

@@ -23,9 +23,27 @@ import {
   LogOut,
   AlertCircle,
   Clock,
-  Briefcase
+  Briefcase,
+  History,
+  UserCheck,
+  Camera,
+  Upload,
+  Trash2,
+  UserCog,
+  Smile
 } from 'lucide-react';
 import { AVAILABILITY_LABELS, AvailabilityStatus, ROLE_LABELS } from '@/types';
+
+const AVATAR_PRESETS = [
+  { label: 'Executive / PI', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=250&auto=format&fit=crop&q=80' },
+  { label: 'Senior Scientist', url: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=250&auto=format&fit=crop&q=80' },
+  { label: 'Lead Engineer', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=250&auto=format&fit=crop&q=80' },
+  { label: 'AI Researcher', url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=250&auto=format&fit=crop&q=80' },
+  { label: 'Research Assistant', url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=250&auto=format&fit=crop&q=80' },
+  { label: 'Faculty Director', url: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=250&auto=format&fit=crop&q=80' },
+  { label: 'Postdoc Fellow', url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=250&auto=format&fit=crop&q=80' },
+  { label: 'Systems Engineer', url: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=250&auto=format&fit=crop&q=80' },
+];
 
 export function Header() {
   const pathname = usePathname();
@@ -35,6 +53,7 @@ export function Header() {
     setCurrentUser, 
     signOut,
     users, 
+    updateUser,
     updateAvailabilityStatus,
     resetToDefaults, 
     exportActionsCSV, 
@@ -47,6 +66,7 @@ export function Header() {
 
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -55,6 +75,59 @@ export function Header() {
   const [newStatus, setNewStatus] = useState<AvailabilityStatus>(currentUser?.availabilityStatus || 'active');
   const [newNote, setNewNote] = useState(currentUser?.availabilityNote || '');
   const [newReturnDate, setNewReturnDate] = useState(currentUser?.returnDate || '');
+
+  // Profile edit form state
+  const [editName, setEditName] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editInstitutionalId, setEditInstitutionalId] = useState('');
+  const [editAvatarUrl, setEditAvatarUrl] = useState('');
+  const [isSavedToast, setIsSavedToast] = useState(false);
+
+  const openProfileModal = () => {
+    if (!currentUser) return;
+    setEditName(currentUser.name || '');
+    setEditTitle(currentUser.title || '');
+    setEditEmail(currentUser.email || '');
+    setEditInstitutionalId(currentUser.institutionalId || '');
+    setEditAvatarUrl(currentUser.avatarUrl || '');
+    setShowPersonaMenu(false);
+    setShowProfileModal(true);
+  };
+
+  const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image size exceeds 5MB limit. Please choose a smaller photo.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        if (typeof ev.target?.result === 'string') {
+          setEditAvatarUrl(ev.target.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    updateUser(currentUser.id, {
+      name: editName.trim() || currentUser.name,
+      title: editTitle.trim() || undefined,
+      email: editEmail.trim() || currentUser.email,
+      institutionalId: editInstitutionalId.trim() || undefined,
+      avatarUrl: editAvatarUrl.trim() || undefined,
+    });
+    setIsSavedToast(true);
+    setTimeout(() => {
+      setIsSavedToast(false);
+      setShowProfileModal(false);
+    }, 600);
+  };
 
   const navItems = [
     { label: 'Actions', href: '/', icon: CheckSquare },
@@ -292,17 +365,31 @@ export function Header() {
                   {showPersonaMenu && (
                     <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-zinc-900 rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-800 py-2 z-50 text-xs animate-in fade-in zoom-in-95">
                       {/* Active Persona Banner */}
-                      <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800">
-                        <div className="font-semibold text-zinc-900 dark:text-white text-sm">
-                          {currentUser?.name}
-                        </div>
-                        <div className="text-zinc-500 text-[11px]">{currentUser?.email}</div>
-                        <div className="mt-2 flex items-center justify-between">
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${currentStatusConfig.badgeClass}`}>
+                      <div className="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-850/50 rounded-t-xl">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-zinc-900 dark:text-white text-xs truncate">
+                              {currentUser?.name}
+                            </div>
+                            <div className="text-zinc-500 dark:text-zinc-400 text-[10px] truncate">{currentUser?.email}</div>
+                          </div>
+                          <span className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${currentStatusConfig.badgeClass}`}>
                             <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: currentStatusConfig.color }} />
                             {currentStatusConfig.label}
                           </span>
+                        </div>
+
+                        <div className="mt-2.5 pt-2 border-t border-zinc-200/60 dark:border-zinc-700/60 grid grid-cols-2 gap-1.5">
                           <button
+                            type="button"
+                            onClick={openProfileModal}
+                            className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 font-semibold text-[11px] transition-colors cursor-pointer"
+                          >
+                            <UserCog className="w-3.5 h-3.5" />
+                            <span>Edit Profile</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setShowPersonaMenu(false);
                               setNewStatus(currentUser.availabilityStatus);
@@ -310,9 +397,10 @@ export function Header() {
                               setNewReturnDate(currentUser.returnDate || '');
                               setShowStatusModal(true);
                             }}
-                            className="text-blue-600 hover:text-blue-700 text-[11px] font-medium underline"
+                            className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 font-medium text-[11px] transition-colors cursor-pointer"
                           >
-                            Update Status
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Set Status</span>
                           </button>
                         </div>
                       </div>
@@ -512,6 +600,234 @@ export function Header() {
                 Confirm Reset
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Profile & Avatar Modal */}
+      {showProfileModal && currentUser && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 my-8">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center">
+                  <UserCog className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">
+                    Edit Profile & Information
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Customize your name, institutional details, and profile photo.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowProfileModal(false)}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              {/* Avatar Section */}
+              <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800">
+                <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider mb-2.5">
+                  Profile Picture
+                </label>
+
+                <div className="flex flex-col sm:flex-row items-center gap-4">
+                  {/* Avatar Preview */}
+                  <div className="relative shrink-0">
+                    <div className="w-20 h-20 rounded-full bg-blue-600 text-white font-bold text-xl flex items-center justify-center border-2 border-white dark:border-zinc-800 shadow-md overflow-hidden ring-2 ring-blue-500/20">
+                      {editAvatarUrl ? (
+                        <img src={editAvatarUrl} alt={editName || 'Avatar'} className="w-full h-full object-cover" />
+                      ) : (
+                        (editName || 'U').charAt(0)
+                      )}
+                    </div>
+                    <span 
+                      className="absolute bottom-1 right-1 w-4 h-4 rounded-full ring-2 ring-white dark:ring-zinc-900"
+                      style={{ backgroundColor: currentStatusConfig.color }}
+                      title="Current availability status"
+                    />
+                  </div>
+
+                  {/* Avatar Actions */}
+                  <div className="flex-1 w-full space-y-2">
+                    <div className="flex items-center gap-2">
+                      {/* Local File Upload */}
+                      <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shadow-2xs transition-colors">
+                        <Upload className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Upload Photo</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleAvatarFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {/* Remove Button */}
+                      {editAvatarUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setEditAvatarUrl('')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-xs font-semibold transition-colors cursor-pointer"
+                          title="Remove custom photo and use initials avatar"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Image URL Input */}
+                    <div>
+                      <input
+                        type="url"
+                        value={editAvatarUrl}
+                        onChange={(e) => setEditAvatarUrl(e.target.value)}
+                        placeholder="Or paste an image URL (https://...)"
+                        className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Preset Avatars Grid */}
+                <div className="mt-3 pt-3 border-t border-zinc-200/60 dark:border-zinc-750">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                      Quick Preset Avatars:
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Click to select</span>
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                    {AVATAR_PRESETS.map((preset, idx) => {
+                      const isSelected = editAvatarUrl === preset.url;
+                      return (
+                        <button
+                          type="button"
+                          key={idx}
+                          onClick={() => setEditAvatarUrl(preset.url)}
+                          title={preset.label}
+                          className={`relative rounded-full aspect-square overflow-hidden border-2 transition-transform hover:scale-105 cursor-pointer ${
+                            isSelected
+                              ? 'border-blue-600 ring-2 ring-blue-500/50 scale-105'
+                              : 'border-transparent opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          <img src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
+                          {isSelected && (
+                            <div className="absolute inset-0 bg-blue-600/30 flex items-center justify-center">
+                              <Check className="w-3 h-3 text-white drop-shadow" />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Personal Details Fields */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Full Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="e.g. Prof. Dr. Markus Bauer"
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Job Title / Designation
+                    </label>
+                    <input
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      placeholder="e.g. Principal Investigator"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Institutional ID
+                    </label>
+                    <input
+                      type="text"
+                      value={editInstitutionalId}
+                      onChange={(e) => setEditInstitutionalId(e.target.value)}
+                      placeholder="e.g. TUM-PI-001"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="e.g. user@tum-create.edu.sg"
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Info Note */}
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 rounded-lg p-2.5 flex items-start gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
+                <span>
+                  Updates to your profile picture and details will sync in real time across all Actions, KPIs, Calendar events, Questions, and the Members directory.
+                </span>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavedToast}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white rounded-lg shadow-sm transition-all cursor-pointer ${
+                    isSavedToast
+                      ? 'bg-emerald-600'
+                      : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
+                >
+                  {isSavedToast ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Changes Saved!</span>
+                    </>
+                  ) : (
+                    <span>Save Profile Changes</span>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
