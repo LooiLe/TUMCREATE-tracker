@@ -24,6 +24,9 @@ import {
   AlertCircle,
   Clock,
   Briefcase,
+  Lock,
+  Eye,
+  EyeOff,
   History,
   UserCheck,
   Camera,
@@ -33,7 +36,7 @@ import {
   Smile,
   Layers
 } from 'lucide-react';
-import { AVAILABILITY_LABELS, AvailabilityStatus, ROLE_LABELS, UserRole } from '@/types';
+import { AVAILABILITY_LABELS, AvailabilityStatus, ROLE_LABELS, UserRole, User } from '@/types';
 
 const AVATAR_PRESETS = [
   { label: 'Executive / PI', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=250&auto=format&fit=crop&q=80' },
@@ -85,6 +88,10 @@ export function Header() {
   const [editRole, setEditRole] = useState<UserRole>('intern');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
   const [editWorkingAreaId, setEditWorkingAreaId] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isSavedToast, setIsSavedToast] = useState(false);
   const [isOnboarding, setIsOnboarding] = useState(false);
 
@@ -96,6 +103,10 @@ export function Header() {
     setEditRole(currentUser.role || 'intern');
     setEditAvatarUrl(currentUser.avatarUrl || '');
     setEditWorkingAreaId(currentUser.primaryWorkingAreaId || '');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowNewPassword(false);
+    setPasswordError(null);
     setIsOnboarding(false);
     setShowPersonaMenu(false);
     setShowProfileModal(true);
@@ -121,19 +132,37 @@ export function Header() {
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
-    updateUser(currentUser.id, {
+
+    if (newPassword.trim()) {
+      if (newPassword.trim().length < 6) {
+        setPasswordError('New password must be at least 6 characters long.');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setPasswordError('Passwords do not match. Please re-enter.');
+        return;
+      }
+    }
+
+    const updates: Partial<User> = {
       name: editName.trim() || currentUser.name,
       title: editTitle.trim() || undefined,
       email: editEmail.trim() || currentUser.email,
       role: editRole,
       avatarUrl: editAvatarUrl.trim() || undefined,
       primaryWorkingAreaId: editWorkingAreaId || undefined,
-    });
+      ...(newPassword.trim() ? { password: newPassword.trim() } : {}),
+    };
+
+    updateUser(currentUser.id, updates);
     setIsSavedToast(true);
     setTimeout(() => {
       setIsSavedToast(false);
       setShowProfileModal(false);
       setIsOnboarding(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordError(null);
     }, 600);
   };
 
@@ -830,6 +859,73 @@ export function Header() {
                   <p className="text-[10px] text-zinc-400 mt-1">
                     Groups your profile under your primary research track for KPI milestones and deliverable filtering.
                   </p>
+                </div>
+
+                {/* Password & Security Section */}
+                <div className="pt-3 border-t border-zinc-200/60 dark:border-zinc-700">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 uppercase tracking-wider">
+                      <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>Security & Password</span>
+                    </label>
+                    <span className="text-[10px] text-zinc-400">Optional</span>
+                  </div>
+
+                  <div className="p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 space-y-2.5">
+                    {passwordError && (
+                      <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-rose-600 dark:text-rose-400 text-xs">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{passwordError}</span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                          New Password
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showNewPassword ? 'text' : 'password'}
+                            value={newPassword}
+                            onChange={(e) => {
+                              setNewPassword(e.target.value);
+                              if (passwordError) setPasswordError(null);
+                            }}
+                            placeholder="Min 6 characters"
+                            className="w-full text-xs px-3 py-2 pr-9 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword(!showNewPassword)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                          >
+                            {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                          Confirm New Password
+                        </label>
+                        <input
+                          type={showNewPassword ? 'text' : 'password'}
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (passwordError) setPasswordError(null);
+                          }}
+                          placeholder="Repeat password"
+                          className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[10px] text-zinc-400">
+                      Leave blank to keep your existing password unchanged.
+                    </p>
+                  </div>
                 </div>
               </div>
 

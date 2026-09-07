@@ -78,7 +78,6 @@ export default function LoginPage() {
   // General Notification States
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [showRosterQuickSelect, setShowRosterQuickSelect] = useState(true);
 
   // Clear messages when switching tabs
   const switchAuthMode = (mode: AuthMode) => {
@@ -756,48 +755,6 @@ export default function LoginPage() {
             </div>
           )}
 
-        </div>
-
-        {/* Collapsible Demo Quick-Select Evaluator Drawer */}
-        <div className="bg-white/80 dark:bg-zinc-900/80 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 space-y-3 shadow-xs">
-          <button
-            type="button"
-            onClick={() => setShowRosterQuickSelect(!showRosterQuickSelect)}
-            className="w-full flex items-center justify-between text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-blue-600" />
-              <span>Demo Quick-Access (Select Role for Evaluation)</span>
-            </div>
-            {showRosterQuickSelect ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-          </button>
-
-          {showRosterQuickSelect && (
-            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2 animate-in fade-in">
-              {users.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setCurrentUser(u);
-                    setSuccessMessage(`Signed in as ${u.name} (${u.role})`);
-                    setTimeout(() => router.push('/'), 500);
-                  }}
-                  className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-300 text-left transition-colors flex items-center gap-2.5 cursor-pointer"
-                >
-                  <img
-                    src={u.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                    alt={u.name}
-                    className="w-7 h-7 rounded-full object-cover flex-shrink-0"
-                  />
-                  <div className="min-w-0 flex-1 truncate">
-                    <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">{u.name}</div>
-                    <div className="text-[10px] text-zinc-500 capitalize truncate">{u.role.replace('_', ' ')}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Security & Verification Footer Note */}

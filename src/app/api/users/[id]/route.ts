@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { UserRole, AvailabilityStatus } from '@prisma/client';
 
@@ -73,6 +74,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const body = await request.json();
     const {
       name,
+      password,
       role,
       isAdministrator,
       availabilityStatus,
@@ -88,8 +90,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       accountStatus,
     } = body;
 
+    let passwordHash: string | null = null;
+    if (password && typeof password === 'string' && password.trim()) {
+      if (password.trim().length < 6) {
+        return NextResponse.json(
+          { success: false, error: 'Password must be at least 6 characters long' },
+          { status: 400 }
+        );
+      }
+      passwordHash = await bcrypt.hash(password.trim(), 10);
+    }
+
     const data: any = {};
     if (name !== undefined) data.name = name.trim();
+    if (passwordHash) data.passwordHash = passwordHash;
     if (role !== undefined) data.role = role as UserRole;
     if (isAdministrator !== undefined) data.isAdministrator = isAdministrator;
     if (availabilityStatus !== undefined) data.availabilityStatus = availabilityStatus as AvailabilityStatus;
@@ -111,6 +125,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         data,
       });
     } catch {
+      if (passwordHash) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`,
+          passwordHash,
+          id
+        );
+      }
       await prisma.$executeRawUnsafe(
         `UPDATE users SET
           name = COALESCE($1, name),
