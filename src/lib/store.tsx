@@ -123,6 +123,7 @@ interface StoreContextType {
   createCalendarEvent: (data: Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'>) => CalendarEvent;
   updateCalendarEvent: (id: string, partial: Partial<CalendarEvent>) => void;
   deleteCalendarEvent: (id: string) => void;
+  deleteRecurringOccurrence: (eventId: string, dateStr: string) => void;
 
   questions: Question[];
   createQuestion: (data: {
@@ -461,7 +462,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             });
           }
           if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
-          if (Array.isArray(d.actions)) setActions(d.actions);
+          if (Array.isArray(d.actions)) {
+            setActions(d.actions);
+            const existingActionIds = new Set((d.actions as ActionItem[]).map((a) => a.id));
+            setCompletionHistory((prev) => prev.filter((ch) => existingActionIds.has(ch.actionId)));
+          }
           if (Array.isArray(d.kpis)) setKpis(d.kpis);
           if (Array.isArray(d.milestones)) setMilestones(d.milestones);
           if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
@@ -1405,9 +1410,37 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const deleteCalendarEvent = (id: string) => {
-    setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
+    // Remove the master event and any associated single-occurrence overrides
+    setCalendarEvents((prev) => prev.filter((e) => e.id !== id && e.recurringEventId !== id));
     apiDelete(`/api/calendar/events/${id}`);
     logAudit({ action: 'deleted_event', targetType: 'event', targetId: id, details: `Deleted event ${id}` });
+  };
+
+  const deleteRecurringOccurrence = (eventId: string, dateStr: string) => {
+    const target = calendarEvents.find((e) => e.id === eventId);
+    // If target is an override itself, delete the override record
+    if (target?.recurringEventId) {
+      deleteCalendarEvent(eventId);
+      return;
+    }
+
+    // Otherwise append dateStr to master event exceptionDates
+    setCalendarEvents((prev) =>
+      prev.map((e) => {
+        if (e.id !== eventId) return e;
+        const currentExceptions = e.exceptionDates || [];
+        if (currentExceptions.includes(dateStr)) return e;
+        const updatedExceptions = [...currentExceptions, dateStr];
+        apiPatch(`/api/calendar/events/${eventId}`, { exceptionDates: updatedExceptions });
+        return { ...e, exceptionDates: updatedExceptions, updatedAt: new Date().toISOString() };
+      })
+    );
+    logAudit({
+      action: 'deleted_recurring_occurrence',
+      targetType: 'event',
+      targetId: eventId,
+      details: `Removed recurring occurrence on ${dateStr}`,
+    });
   };
 
   // Questions
@@ -1581,7 +1614,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             setUsers(reconciled);
           }
           if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
-          if (Array.isArray(d.actions)) setActions(d.actions);
+          if (Array.isArray(d.actions)) {
+            setActions(d.actions);
+            const existingActionIds = new Set((d.actions as ActionItem[]).map((a) => a.id));
+            setCompletionHistory((prev) => prev.filter((ch) => existingActionIds.has(ch.actionId)));
+          }
           if (Array.isArray(d.kpis)) setKpis(d.kpis);
           if (Array.isArray(d.milestones)) setMilestones(d.milestones);
           if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
@@ -1708,6 +1745,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         createCalendarEvent,
         updateCalendarEvent,
         deleteCalendarEvent,
+        deleteRecurringOccurrence,
 
         questions,
         createQuestion,

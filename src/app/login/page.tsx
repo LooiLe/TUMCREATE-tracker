@@ -468,7 +468,6 @@ export default function LoginPage() {
                   <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
                     Password
                   </label>
-                  <span className="text-[11px] text-zinc-400">Default for seed roster: <code className="font-mono text-zinc-600 dark:text-zinc-300">password123</code></span>
                 </div>
                 <div className="relative">
                   <input

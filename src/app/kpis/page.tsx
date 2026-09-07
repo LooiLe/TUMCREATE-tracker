@@ -954,20 +954,6 @@ export default function KPIsPage() {
                                       })}
                                     </div>
                                   )}
-
-                                  {checkpoints.length === 0 && (
-                                    <div className="p-3 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg text-center text-xs text-zinc-400">
-                                      <span>No checkpoints added yet. </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleOpenCheckpointModal(kpiItem.id)}
-                                        className="text-purple-600 dark:text-purple-400 hover:underline font-semibold cursor-pointer ml-1"
-                                      >
-                                        + Add Checkpoint for this KPI
-                                      </button>
-                                    </div>
-                                  )}
-
                                 </div>
                               )}
 

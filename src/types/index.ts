@@ -227,6 +227,18 @@ export interface CalendarCategory {
   updatedAt: string;
 }
 
+export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly' | 'weekdays' | 'custom';
+export type RecurrenceEndType = 'never' | 'until_date' | 'count';
+
+export interface RecurrenceRule {
+  frequency: RecurrenceFrequency;
+  interval?: number; // e.g. repeat every 2 weeks (defaults to 1)
+  daysOfWeek?: number[]; // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+  endType?: RecurrenceEndType; // 'never' | 'until_date' | 'count'
+  endDate?: string; // YYYY-MM-DD
+  count?: number; // max occurrences
+}
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -239,6 +251,10 @@ export interface CalendarEvent {
   description?: string;
   participantIds: string[];
   reminderAt?: string;
+  recurrence?: RecurrenceRule;
+  recurringEventId?: string; // ID of master event if this is a single modified instance
+  originalStartTime?: string; // ISO string of original occurrence time if this is an override
+  exceptionDates?: string[]; // Array of YYYY-MM-DD dates skipped/deleted in this series
   createdBy: string;
   createdAt: string;
   updatedAt: string;

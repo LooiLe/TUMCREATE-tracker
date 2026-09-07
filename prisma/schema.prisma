@@ -226,6 +226,10 @@ model CalendarEvent {
   description    String?
   participantIds String[]         @default([]) @map("participant_ids")
   reminderAt     String?          @map("reminder_at")
+  recurrence     String?          @map("recurrence")
+  recurringEventId String?        @map("recurring_event_id")
+  originalStartTime String?       @map("original_start_time")
+  exceptionDates String[]         @default([]) @map("exception_dates")
   createdBy      String           @map("created_by")
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")

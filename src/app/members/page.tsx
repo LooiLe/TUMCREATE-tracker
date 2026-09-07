@@ -1148,10 +1148,11 @@ export default function MembersPage() {
       {/* MODAL: Edit Member Profile */}
       {isEditProfileModalOpen && profileTargetMember && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 my-8">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800 mb-4">
+          <div className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl animate-in fade-in zoom-in-95 my-auto flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[min(90vh,820px)] overflow-hidden">
+            {/* Pinned Modal Header */}
+            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-zinc-100 dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-900 z-10">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center shrink-0">
                   <UserCog className="w-4 h-4" />
                 </div>
                 <div>
@@ -1166,110 +1167,114 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => setIsEditProfileModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Full Name <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={profileNameDraft}
-                  onChange={(e) => setProfileNameDraft(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form onSubmit={handleSaveProfile} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              {/* Scrollable Form Body */}
+              <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    System Role
+                    Full Name <span className="text-rose-500">*</span>
                   </label>
-                  <select
-                    value={profileRoleDraft}
-                    onChange={(e) => setProfileRoleDraft(e.target.value as any)}
+                  <input
+                    type="text"
+                    required
+                    value={profileNameDraft}
+                    onChange={(e) => setProfileNameDraft(e.target.value)}
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="pi">Principal Investigator (PI)</option>
-                    <option value="research_fellow">Research Fellow</option>
-                    <option value="research_engineer">Research Engineer</option>
-                    <option value="research_assistant">Research Assistant</option>
-                    <option value="intern">Research Intern</option>
-                  </select>
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      System Role
+                    </label>
+                    <select
+                      value={profileRoleDraft}
+                      onChange={(e) => setProfileRoleDraft(e.target.value as any)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="pi">Principal Investigator (PI)</option>
+                      <option value="research_fellow">Research Fellow</option>
+                      <option value="research_engineer">Research Engineer</option>
+                      <option value="research_assistant">Research Assistant</option>
+                      <option value="intern">Research Intern</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Job Title / Designation
+                    </label>
+                    <input
+                      type="text"
+                      value={profileTitleDraft}
+                      onChange={(e) => setProfileTitleDraft(e.target.value)}
+                      placeholder="e.g. Senior Postdoctoral Fellow"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Job Title / Designation
+                    Email Address <span className="text-rose-500">*</span>
                   </label>
                   <input
-                    type="text"
-                    value={profileTitleDraft}
-                    onChange={(e) => setProfileTitleDraft(e.target.value)}
-                    placeholder="e.g. Senior Postdoctoral Fellow"
+                    type="email"
+                    required
+                    value={profileEmailDraft}
+                    onChange={(e) => setProfileEmailDraft(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                {/* Assigned Working Area / Research Track Field Under Profile */}
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    <span className="flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>Assigned Working Area / Research Track</span>
+                    </span>
+                  </label>
+                  <select
+                    value={profileAreaDraft}
+                    onChange={(e) => setProfileAreaDraft(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">-- Cross-Track / General Leadership --</option>
+                    {workingAreas.map((w, idx) => (
+                      <option key={w.id} value={w.id}>
+                        Track {idx + 1}: {w.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-zinc-400 mt-1">
+                    Groups this member under their corresponding research track and KPI dashboard.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Avatar Image URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={profileAvatarDraft}
+                    onChange={(e) => setProfileAvatarDraft(e.target.value)}
+                    placeholder="https://..."
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Email Address <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={profileEmailDraft}
-                  onChange={(e) => setProfileEmailDraft(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* Assigned Working Area / Research Track Field Under Profile */}
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  <span className="flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Assigned Working Area / Research Track</span>
-                  </span>
-                </label>
-                <select
-                  value={profileAreaDraft}
-                  onChange={(e) => setProfileAreaDraft(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Cross-Track / General Leadership --</option>
-                  {workingAreas.map((w, idx) => (
-                    <option key={w.id} value={w.id}>
-                      Track {idx + 1}: {w.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-zinc-400 mt-1">
-                  Groups this member under their corresponding research track and KPI dashboard.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Avatar Image URL (Optional)
-                </label>
-                <input
-                  type="url"
-                  value={profileAvatarDraft}
-                  onChange={(e) => setProfileAvatarDraft(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              {/* Pinned Modal Actions Footer */}
+              <div className="flex justify-end gap-2 p-3.5 sm:px-6 sm:py-3.5 border-t border-zinc-100 dark:border-zinc-800 shrink-0 bg-zinc-50/80 dark:bg-zinc-850/80 backdrop-blur-xs">
                 <button
                   type="button"
                   onClick={() => setIsEditProfileModalOpen(false)}

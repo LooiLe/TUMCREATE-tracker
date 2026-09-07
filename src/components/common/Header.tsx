@@ -293,14 +293,14 @@ export function Header() {
                   )}
                 </div>
 
-                {/* Reset Data */}
+                {/* Reset Data
                 <button
                   onClick={() => setShowResetConfirm(true)}
                   title="Reset Demo Data"
                   className="p-2 text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" />
-                </button>
+                </button> */}
 
                 {/* Notifications Bell */}
                 <div className="relative">
@@ -627,10 +627,11 @@ export function Header() {
       {/* Edit Profile & Avatar Modal */}
       {showProfileModal && currentUser && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 my-8">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800 mb-4">
+          <div className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl animate-in fade-in zoom-in-95 my-auto flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[min(90vh,820px)] overflow-hidden">
+            {/* Pinned Modal Header */}
+            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-zinc-100 dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-900 z-10">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center shrink-0">
                   <UserCog className="w-4 h-4" />
                 </div>
                 <div>
@@ -645,300 +646,305 @@ export function Header() {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   setShowProfileModal(false);
                   setIsOnboarding(false);
                 }}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
 
-            {/* Onboarding Welcome Banner */}
-            {isOnboarding && (
-              <div className="p-3 mb-4 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                <div className="text-xs">
-                  <div className="font-bold text-blue-900 dark:text-blue-100">Welcome to TUMCREATE Progress! 🎉</div>
-                  <div className="text-blue-700 dark:text-blue-300 text-[11px] mt-0.5">
-                    Your institutional account is verified. Confirm your system role and profile details to get started.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              {/* Avatar Section */}
-              <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800">
-                <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider mb-2.5">
-                  Profile Picture
-                </label>
-
-                <div className="flex flex-col sm:flex-row items-center gap-4">
-                  {/* Avatar Preview */}
-                  <div className="relative shrink-0">
-                    <div className="w-20 h-20 rounded-full bg-blue-600 text-white font-bold text-xl flex items-center justify-center border-2 border-white dark:border-zinc-800 shadow-md overflow-hidden ring-2 ring-blue-500/20">
-                      {editAvatarUrl ? (
-                        <img src={editAvatarUrl} alt={editName || 'Avatar'} className="w-full h-full object-cover" />
-                      ) : (
-                        (editName || 'U').charAt(0)
-                      )}
+            <form onSubmit={handleSaveProfile} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              {/* Scrollable Form Body */}
+              <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
+                {/* Onboarding Welcome Banner */}
+                {isOnboarding && (
+                  <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-start gap-2.5">
+                    <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <div className="font-bold text-blue-900 dark:text-blue-100">Welcome to TUMCREATE Progress! 🎉</div>
+                      <div className="text-blue-700 dark:text-blue-300 text-[11px] mt-0.5">
+                        Your institutional account is verified. Confirm your system role and profile details to get started.
+                      </div>
                     </div>
-                    <span 
-                      className="absolute bottom-1 right-1 w-4 h-4 rounded-full ring-2 ring-white dark:ring-zinc-900"
-                      style={{ backgroundColor: currentStatusConfig.color }}
-                      title="Current availability status"
-                    />
                   </div>
+                )}
 
-                  {/* Avatar Actions */}
-                  <div className="flex-1 w-full space-y-2">
-                    <div className="flex items-center gap-2">
-                      {/* Local File Upload */}
-                      <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shadow-2xs transition-colors">
-                        <Upload className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Upload Photo</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleAvatarFileUpload}
-                          className="hidden"
-                        />
-                      </label>
+                {/* Avatar Section */}
+                <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800">
+                  <label className="block text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider mb-2.5">
+                    Profile Picture
+                  </label>
 
-                      {/* Remove Button */}
-                      {editAvatarUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setEditAvatarUrl('')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-xs font-semibold transition-colors cursor-pointer"
-                          title="Remove custom photo and use initials avatar"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Remove</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Image URL Input */}
-                    <div>
-                      <input
-                        type="url"
-                        value={editAvatarUrl}
-                        onChange={(e) => setEditAvatarUrl(e.target.value)}
-                        placeholder="Or paste an image URL (https://...)"
-                        className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                    {/* Avatar Preview */}
+                    <div className="relative shrink-0">
+                      <div className="w-20 h-20 rounded-full bg-blue-600 text-white font-bold text-xl flex items-center justify-center border-2 border-white dark:border-zinc-800 shadow-md overflow-hidden ring-2 ring-blue-500/20">
+                        {editAvatarUrl ? (
+                          <img src={editAvatarUrl} alt={editName || 'Avatar'} className="w-full h-full object-cover" />
+                        ) : (
+                          (editName || 'U').charAt(0)
+                        )}
+                      </div>
+                      <span 
+                        className="absolute bottom-1 right-1 w-4 h-4 rounded-full ring-2 ring-white dark:ring-zinc-900"
+                        style={{ backgroundColor: currentStatusConfig.color }}
+                        title="Current availability status"
                       />
                     </div>
+
+                    {/* Avatar Actions */}
+                    <div className="flex-1 w-full space-y-2">
+                      <div className="flex items-center gap-2">
+                        {/* Local File Upload */}
+                        <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shadow-2xs transition-colors">
+                          <Upload className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Upload Photo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleAvatarFileUpload}
+                            className="hidden"
+                          />
+                        </label>
+
+                        {/* Remove Button */}
+                        {editAvatarUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setEditAvatarUrl('')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-xs font-semibold transition-colors cursor-pointer"
+                            title="Remove custom photo and use initials avatar"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Image URL Input */}
+                      <div>
+                        <input
+                          type="url"
+                          value={editAvatarUrl}
+                          onChange={(e) => setEditAvatarUrl(e.target.value)}
+                          placeholder="Or paste an image URL (https://...)"
+                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Preset Avatars Grid */}
+                  <div className="mt-3 pt-3 border-t border-zinc-200/60 dark:border-zinc-750">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                        Quick Preset Avatars:
+                      </span>
+                      <span className="text-[10px] text-zinc-400">Click to select</span>
+                    </div>
+                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                      {AVATAR_PRESETS.map((preset, idx) => {
+                        const isSelected = editAvatarUrl === preset.url;
+                        return (
+                          <button
+                            type="button"
+                            key={idx}
+                            onClick={() => setEditAvatarUrl(preset.url)}
+                            title={preset.label}
+                            className={`relative rounded-full aspect-square overflow-hidden border-2 transition-transform hover:scale-105 cursor-pointer ${
+                              isSelected
+                                ? 'border-blue-600 ring-2 ring-blue-500/50 scale-105'
+                                : 'border-transparent opacity-80 hover:opacity-100'
+                            }`}
+                          >
+                            <img src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
+                            {isSelected && (
+                              <div className="absolute inset-0 bg-blue-600/30 flex items-center justify-center">
+                                <Check className="w-3 h-3 text-white drop-shadow" />
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
-                {/* Preset Avatars Grid */}
-                <div className="mt-3 pt-3 border-t border-zinc-200/60 dark:border-zinc-750">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-                      Quick Preset Avatars:
-                    </span>
-                    <span className="text-[10px] text-zinc-400">Click to select</span>
-                  </div>
-                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                    {AVATAR_PRESETS.map((preset, idx) => {
-                      const isSelected = editAvatarUrl === preset.url;
-                      return (
-                        <button
-                          type="button"
-                          key={idx}
-                          onClick={() => setEditAvatarUrl(preset.url)}
-                          title={preset.label}
-                          className={`relative rounded-full aspect-square overflow-hidden border-2 transition-transform hover:scale-105 cursor-pointer ${
-                            isSelected
-                              ? 'border-blue-600 ring-2 ring-blue-500/50 scale-105'
-                              : 'border-transparent opacity-80 hover:opacity-100'
-                          }`}
-                        >
-                          <img src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
-                          {isSelected && (
-                            <div className="absolute inset-0 bg-blue-600/30 flex items-center justify-center">
-                              <Check className="w-3 h-3 text-white drop-shadow" />
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Personal Details Fields */}
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    placeholder="e.g. Prof. Dr. Markus Bauer"
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Personal Details Fields */}
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      System Role
-                    </label>
-                    <select
-                      value={editRole}
-                      onChange={(e) => {
-                        const newRole = e.target.value as UserRole;
-                        setEditRole(newRole);
-                        if (!editTitle || editTitle === 'Research Associate' || editTitle === 'Research Intern' || editTitle === 'Research Assistant') {
-                          setEditTitle(ROLE_LABELS[newRole] || 'Researcher');
-                        }
-                      }}
-                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="pi">Principal Investigator (PI)</option>
-                      <option value="research_fellow">Research Fellow</option>
-                      <option value="research_engineer">Research Engineer</option>
-                      <option value="research_assistant">Research Assistant</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Job Title / Designation
+                      Full Name <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      placeholder="e.g. Research Intern"
+                      required
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="e.g. Prof. Dr. Markus Bauer"
                       className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    placeholder="e.g. user@tum-create.edu.sg"
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        System Role
+                      </label>
+                      <select
+                        value={editRole}
+                        onChange={(e) => {
+                          const newRole = e.target.value as UserRole;
+                          setEditRole(newRole);
+                          if (!editTitle || editTitle === 'Research Associate' || editTitle === 'Research Intern' || editTitle === 'Research Assistant') {
+                            setEditTitle(ROLE_LABELS[newRole] || 'Researcher');
+                          }
+                        }}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="pi">Principal Investigator (PI)</option>
+                        <option value="research_fellow">Research Fellow</option>
+                        <option value="research_engineer">Research Engineer</option>
+                        <option value="research_assistant">Research Assistant</option>
+                      </select>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    <span className="flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>Assigned Working Area / Research Track</span>
-                    </span>
-                  </label>
-                  <select
-                    value={editWorkingAreaId}
-                    onChange={(e) => setEditWorkingAreaId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">-- Cross-Track / General Leadership --</option>
-                    {workingAreas.map((w, idx) => (
-                      <option key={w.id} value={w.id}>
-                        Track {idx + 1}: {w.name}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[10px] text-zinc-400 mt-1">
-                    Groups your profile under your primary research track for KPI milestones and deliverable filtering.
-                  </p>
-                </div>
-
-                {/* Password & Security Section */}
-                <div className="pt-3 border-t border-zinc-200/60 dark:border-zinc-700">
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 uppercase tracking-wider">
-                      <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>Security & Password</span>
-                    </label>
-                    <span className="text-[10px] text-zinc-400">Optional</span>
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Job Title / Designation
+                      </label>
+                      <input
+                        type="text"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        placeholder="e.g. Research Intern"
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
                   </div>
 
-                  <div className="p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 space-y-2.5">
-                    {passwordError && (
-                      <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-rose-600 dark:text-rose-400 text-xs">
-                        <AlertCircle className="w-4 h-4 shrink-0" />
-                        <span>{passwordError}</span>
-                      </div>
-                    )}
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      placeholder="e.g. user@tum-create.edu.sg"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                          New Password
-                        </label>
-                        <div className="relative">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      <span className="flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span>Assigned Working Area / Research Track</span>
+                      </span>
+                    </label>
+                    <select
+                      value={editWorkingAreaId}
+                      onChange={(e) => setEditWorkingAreaId(e.target.value)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">-- Cross-Track / General Leadership --</option>
+                      {workingAreas.map((w, idx) => (
+                        <option key={w.id} value={w.id}>
+                          Track {idx + 1}: {w.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-zinc-400 mt-1">
+                      Groups your profile under your primary research track for KPI milestones and deliverable filtering.
+                    </p>
+                  </div>
+
+                  {/* Password & Security Section */}
+                  <div className="pt-3 border-t border-zinc-200/60 dark:border-zinc-700">
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 uppercase tracking-wider">
+                        <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span>Security & Password</span>
+                      </label>
+                      <span className="text-[10px] text-zinc-400">Optional</span>
+                    </div>
+
+                    <div className="p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 space-y-2.5">
+                      {passwordError && (
+                        <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-rose-600 dark:text-rose-400 text-xs">
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          <span>{passwordError}</span>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                            New Password
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showNewPassword ? 'text' : 'password'}
+                              value={newPassword}
+                              onChange={(e) => {
+                                setNewPassword(e.target.value);
+                                if (passwordError) setPasswordError(null);
+                              }}
+                              placeholder="Min 6 characters"
+                              className="w-full text-xs px-3 py-2 pr-9 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewPassword(!showNewPassword)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                            >
+                              {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                            Confirm New Password
+                          </label>
                           <input
                             type={showNewPassword ? 'text' : 'password'}
-                            value={newPassword}
+                            value={confirmPassword}
                             onChange={(e) => {
-                              setNewPassword(e.target.value);
+                              setConfirmPassword(e.target.value);
                               if (passwordError) setPasswordError(null);
                             }}
-                            placeholder="Min 6 characters"
-                            className="w-full text-xs px-3 py-2 pr-9 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                            placeholder="Repeat password"
+                            className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                           />
-                          <button
-                            type="button"
-                            onClick={() => setShowNewPassword(!showNewPassword)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
-                          >
-                            {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
                         </div>
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                          Confirm New Password
-                        </label>
-                        <input
-                          type={showNewPassword ? 'text' : 'password'}
-                          value={confirmPassword}
-                          onChange={(e) => {
-                            setConfirmPassword(e.target.value);
-                            if (passwordError) setPasswordError(null);
-                          }}
-                          placeholder="Repeat password"
-                          className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
+                      <p className="text-[10px] text-zinc-400">
+                        Leave blank to keep your existing password unchanged.
+                      </p>
                     </div>
-
-                    <p className="text-[10px] text-zinc-400">
-                      Leave blank to keep your existing password unchanged.
-                    </p>
                   </div>
+                </div>
+
+                {/* Info Note */}
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 rounded-lg p-2.5 flex items-start gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
+                  <span>
+                    Updates to your profile and details sync in real time across all Actions, KPIs, Calendar events, Questions, and the Members directory.
+                  </span>
                 </div>
               </div>
 
-              {/* Info Note */}
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 rounded-lg p-2.5 flex items-start gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-                <span>
-                  Updates to your profile and details sync in real time across all Actions, KPIs, Calendar events, Questions, and the Members directory.
-                </span>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              {/* Pinned Modal Actions Footer */}
+              <div className="flex items-center justify-between p-3.5 sm:px-6 sm:py-3.5 border-t border-zinc-100 dark:border-zinc-800 shrink-0 bg-zinc-50/80 dark:bg-zinc-850/80 backdrop-blur-xs">
                 <button
                   type="button"
                   onClick={() => {

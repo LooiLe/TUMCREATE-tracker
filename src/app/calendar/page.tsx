@@ -5,8 +5,17 @@ import { useStore } from '@/lib/store';
 import {
   CalendarCategory,
   CalendarEvent,
-  ROLE_LABELS
+  ROLE_LABELS,
+  RecurrenceRule,
+  RecurrenceFrequency,
+  RecurrenceEndType,
 } from '@/types';
+import {
+  expandCalendarEvents,
+  formatRecurrenceRule,
+  getPresetOptions,
+  toLocalDateStr,
+} from '@/lib/recurrence';
 import {
   Calendar as CalendarIcon,
   Plus,
@@ -36,14 +45,6 @@ import {
   AlertTriangle
 } from 'lucide-react';
 
-// Helper: formats a local Date to 'YYYY-MM-DD' without UTC timezone offset shift
-function toLocalDateStr(d: Date): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 // Helper: converts ISO string or Date to local 'YYYY-MM-DDTHH:mm' for datetime-local input
 function toLocalDatetimeInput(val: string | Date): string {
   const d = typeof val === 'string' ? new Date(val) : val;
@@ -71,6 +72,7 @@ export default function CalendarPage() {
     createCalendarEvent,
     updateCalendarEvent,
     deleteCalendarEvent,
+    deleteRecurringOccurrence,
     createCalendarCategory,
     updateCalendarCategory,
   } = useStore();
@@ -100,6 +102,11 @@ export default function CalendarPage() {
   // Custom Delete Confirmation state
   const [eventToDelete, setEventToDelete] = useState<CalendarEvent | null>(null);
 
+  // Recurrence Edit & Delete confirmation state
+  const [recurringEditTarget, setRecurringEditTarget] = useState<CalendarEvent | null>(null);
+  const [recurringDeleteTarget, setRecurringDeleteTarget] = useState<CalendarEvent | null>(null);
+  const [editRecurringScope, setEditRecurringScope] = useState<'all_events' | 'this_event'>('all_events');
+
   // Toast Notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = (msg: string) => {
@@ -125,6 +132,16 @@ export default function CalendarPage() {
   const [eventMeetingUrl, setEventMeetingUrl] = useState('');
   const [eventDescription, setEventDescription] = useState('');
   const [eventParticipantIds, setEventParticipantIds] = useState<string[]>([currentUser.id]);
+
+  // Recurrence Form State
+  const [recurrenceFreq, setRecurrenceFreq] = useState<RecurrenceFrequency>('none');
+  const [customInterval, setCustomInterval] = useState(1);
+  const [customUnit, setCustomUnit] = useState<'day' | 'week' | 'month'>('week');
+  const [customDaysOfWeek, setCustomDaysOfWeek] = useState<number[]>([new Date().getDay()]);
+  const [customEndType, setCustomEndType] = useState<RecurrenceEndType>('never');
+  const [customEndDate, setCustomEndDate] = useState('');
+  const [customCount, setCustomCount] = useState(10);
+  const [showCustomRecurrence, setShowCustomRecurrence] = useState(false);
 
   // Navigation handlers
   const handlePrev = () => {
@@ -161,14 +178,20 @@ export default function CalendarPage() {
     setCurrentDate(new Date());
   };
 
-  // Filtered Events (by Category and Participant)
+  // Filtered Events (by Category and Participant) with Recurrence Expansion
   const filteredEvents = useMemo(() => {
-    return calendarEvents.filter((evt) => {
+    // Horizon: from 6 months before current date to 13 months after current date
+    const windowStart = new Date(currentDate.getFullYear(), currentDate.getMonth() - 6, 1);
+    const windowEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 13, 0, 23, 59, 59);
+
+    const expanded = expandCalendarEvents(calendarEvents, windowStart, windowEnd);
+
+    return expanded.filter((evt) => {
       if (selectedCategoryFilter !== 'all' && evt.categoryId !== selectedCategoryFilter) return false;
       if (selectedParticipantFilter !== 'all' && !evt.participantIds.includes(selectedParticipantFilter)) return false;
       return true;
     }).sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
-  }, [calendarEvents, selectedCategoryFilter, selectedParticipantFilter]);
+  }, [calendarEvents, selectedCategoryFilter, selectedParticipantFilter, currentDate]);
 
   // Agenda Timeframe Filtered Events (specifically separating upcoming from past)
   const agendaEvents = useMemo(() => {
@@ -352,9 +375,40 @@ export default function CalendarPage() {
     }
   };
 
+  // Toggle a day of week for custom recurrence
+  const toggleCustomDayOfWeek = (dayIdx: number) => {
+    setCustomDaysOfWeek((prev) =>
+      prev.includes(dayIdx)
+        ? (prev.length > 1 ? prev.filter((d) => d !== dayIdx) : prev)
+        : [...prev, dayIdx].sort()
+    );
+  };
+
+  // Handle recurrence frequency change from dropdown
+  const handleRecurrenceFreqChange = (freq: RecurrenceFrequency) => {
+    setRecurrenceFreq(freq);
+    if (freq === 'custom') {
+      setShowCustomRecurrence(true);
+    } else if (freq === 'weekly') {
+      const d = new Date(eventStartDate);
+      const day = !isNaN(d.getTime()) ? d.getDay() : 1;
+      setCustomDaysOfWeek([day]);
+      setShowCustomRecurrence(false);
+    } else {
+      setShowCustomRecurrence(false);
+    }
+  };
+
   // Handle Event Modal Open (Create or Edit)
-  const handleOpenEventModal = (evt?: CalendarEvent, defaultDateStr?: string) => {
+  const handleOpenEventModal = (
+    evt?: CalendarEvent,
+    defaultDateStr?: string,
+    scope: 'all_events' | 'this_event' = 'all_events'
+  ) => {
     setDateError(null);
+    setEditRecurringScope(scope);
+    setShowCustomRecurrence(false);
+
     if (evt) {
       setEventTitle(evt.title);
       setEventCategoryId(evt.categoryId);
@@ -366,6 +420,20 @@ export default function CalendarPage() {
       setEventDescription(evt.description || '');
       setEventParticipantIds(evt.participantIds);
       setEditingEvent(evt);
+
+      if (scope === 'this_event') {
+        // A single overridden instance is a one-off event detached from repeating rules
+        setRecurrenceFreq('none');
+      } else if (evt.recurrence && evt.recurrence.frequency !== 'none') {
+        setRecurrenceFreq(evt.recurrence.frequency);
+        setCustomInterval(evt.recurrence.interval || 1);
+        setCustomDaysOfWeek(evt.recurrence.daysOfWeek || [new Date(evt.startAt).getDay()]);
+        setCustomEndType(evt.recurrence.endType || 'never');
+        setCustomEndDate(evt.recurrence.endDate || '');
+        setCustomCount(evt.recurrence.count || 10);
+      } else {
+        setRecurrenceFreq('none');
+      }
     } else {
       const baseDate = defaultDateStr || toLocalDateStr(new Date());
       const start = `${baseDate}T10:00`;
@@ -380,6 +448,13 @@ export default function CalendarPage() {
       setEventDescription('');
       setEventParticipantIds([currentUser.id]);
       setEditingEvent(null);
+      setRecurrenceFreq('none');
+      setCustomInterval(1);
+      setCustomUnit('week');
+      setCustomDaysOfWeek([new Date().getDay()]);
+      setCustomEndType('never');
+      setCustomEndDate('');
+      setCustomCount(10);
     }
     setIsEventModalOpen(true);
   };
@@ -397,17 +472,81 @@ export default function CalendarPage() {
     setEventMeetingUrl(evt.meetingUrl || '');
     setEventDescription(evt.description || '');
     setEventParticipantIds([...evt.participantIds]);
+    setRecurrenceFreq(evt.recurrence?.frequency || 'none');
+    if (evt.recurrence) {
+      setCustomInterval(evt.recurrence.interval || 1);
+      setCustomDaysOfWeek(evt.recurrence.daysOfWeek || [new Date(evt.startAt).getDay()]);
+      setCustomEndType(evt.recurrence.endType || 'never');
+      setCustomEndDate(evt.recurrence.endDate || '');
+      setCustomCount(evt.recurrence.count || 10);
+    }
     setEditingEvent(null); // Fresh create mode with prefilled values
     setIsEventModalOpen(true);
   };
 
-  // Edit from detail view
-  const handleEditFromDetail = (evt: CalendarEvent) => {
-    setSelectedDetailEvent(null);
-    handleOpenEventModal(evt);
+  // Check if an event is recurring (master or virtual occurrence or override)
+  const isEventRecurring = (evt: CalendarEvent) => {
+    return Boolean(
+      (evt.recurrence && evt.recurrence.frequency !== 'none') ||
+      evt.recurringEventId ||
+      evt.id.includes('__occ_')
+    );
   };
 
-  // Confirm delete handler
+  // Initiate Edit: if recurring, prompt user for scope (this event vs all events)
+  const handleInitiateEdit = (evt: CalendarEvent) => {
+    if (isEventRecurring(evt)) {
+      setRecurringEditTarget(evt);
+    } else {
+      handleOpenEventModal(evt, undefined, 'all_events');
+    }
+  };
+
+  const handleProceedEditRecurring = (scope: 'this_event' | 'all_events') => {
+    if (!recurringEditTarget) return;
+    const target = recurringEditTarget;
+    setRecurringEditTarget(null);
+    setSelectedDetailEvent(null);
+
+    if (scope === 'all_events') {
+      const masterId = target.recurringEventId || target.id.split('__occ_')[0];
+      const masterEvent = calendarEvents.find((e) => e.id === masterId) || target;
+      handleOpenEventModal(masterEvent, undefined, 'all_events');
+    } else {
+      handleOpenEventModal(target, undefined, 'this_event');
+    }
+  };
+
+  // Initiate Delete: if recurring, prompt user for scope (this event vs all events)
+  const handleInitiateDelete = (evt: CalendarEvent) => {
+    if (isEventRecurring(evt)) {
+      setRecurringDeleteTarget(evt);
+    } else {
+      setEventToDelete(evt);
+    }
+  };
+
+  const handleProceedDeleteRecurring = (scope: 'this_event' | 'all_events') => {
+    if (!recurringDeleteTarget) return;
+    const target = recurringDeleteTarget;
+    const masterId = target.recurringEventId || target.id.split('__occ_')[0];
+    const occDateStr = toLocalDateStr(new Date(target.startAt));
+
+    setRecurringDeleteTarget(null);
+    if (selectedDetailEvent?.id === target.id) {
+      setSelectedDetailEvent(null);
+    }
+
+    if (scope === 'this_event') {
+      deleteRecurringOccurrence(masterId, occDateStr);
+      showToast(`Removed occurrence on ${occDateStr}`);
+    } else {
+      deleteCalendarEvent(masterId);
+      showToast(`Deleted recurring series "${target.title}"`);
+    }
+  };
+
+  // Confirm delete handler for standard non-recurring events
   const handleConfirmDelete = () => {
     if (!eventToDelete) return;
     const title = eventToDelete.title;
@@ -439,19 +578,71 @@ export default function CalendarPage() {
 
     setDateError(null);
 
+    // Build recurrence rule if active
+    let ruleToSave: RecurrenceRule | undefined = undefined;
+    if (recurrenceFreq !== 'none') {
+      ruleToSave = {
+        frequency: recurrenceFreq,
+        interval: recurrenceFreq === 'custom' ? customInterval : 1,
+        daysOfWeek: (recurrenceFreq === 'weekly' || recurrenceFreq === 'custom')
+          ? customDaysOfWeek
+          : undefined,
+        endType: customEndType,
+        endDate: customEndType === 'until_date' ? customEndDate : undefined,
+        count: customEndType === 'count' ? customCount : undefined,
+      };
+    }
+
     if (editingEvent) {
-      updateCalendarEvent(editingEvent.id, {
-        title: eventTitle.trim(),
-        categoryId: eventCategoryId,
-        startAt: new Date(eventStartDate).toISOString(),
-        endAt: new Date(eventEndDate).toISOString(),
-        allDay: eventAllDay,
-        location: eventLocation.trim() || undefined,
-        meetingUrl: eventMeetingUrl.trim() || undefined,
-        description: eventDescription.trim() || undefined,
-        participantIds: eventParticipantIds,
-      });
-      showToast(`Event "${eventTitle.trim()}" updated`);
+      if (editRecurringScope === 'this_event') {
+        // Single occurrence override
+        const masterId = editingEvent.recurringEventId || editingEvent.id.split('__occ_')[0];
+        const occDateStr = toLocalDateStr(new Date(editingEvent.startAt));
+
+        // 1. Mark this specific occurrence date as an exception on the master series
+        const masterEvent = calendarEvents.find((e) => e.id === masterId);
+        if (masterEvent) {
+          const currentExceptions = masterEvent.exceptionDates || [];
+          if (!currentExceptions.includes(occDateStr)) {
+            updateCalendarEvent(masterId, {
+              exceptionDates: [...currentExceptions, occDateStr],
+            });
+          }
+        }
+
+        // 2. Create decoupled single-occurrence override event
+        createCalendarEvent({
+          title: eventTitle.trim(),
+          categoryId: eventCategoryId,
+          startAt: new Date(eventStartDate).toISOString(),
+          endAt: new Date(eventEndDate).toISOString(),
+          allDay: eventAllDay,
+          location: eventLocation.trim() || undefined,
+          meetingUrl: eventMeetingUrl.trim() || undefined,
+          description: eventDescription.trim() || undefined,
+          participantIds: eventParticipantIds,
+          recurringEventId: masterId,
+          originalStartTime: editingEvent.originalStartTime || editingEvent.startAt,
+        });
+
+        showToast(`Updated this occurrence of "${eventTitle.trim()}"`);
+      } else {
+        // All events in series or master event update
+        const masterId = editingEvent.recurringEventId || editingEvent.id.split('__occ_')[0];
+        updateCalendarEvent(masterId, {
+          title: eventTitle.trim(),
+          categoryId: eventCategoryId,
+          startAt: new Date(eventStartDate).toISOString(),
+          endAt: new Date(eventEndDate).toISOString(),
+          allDay: eventAllDay,
+          location: eventLocation.trim() || undefined,
+          meetingUrl: eventMeetingUrl.trim() || undefined,
+          description: eventDescription.trim() || undefined,
+          participantIds: eventParticipantIds,
+          recurrence: ruleToSave,
+        });
+        showToast(`Event "${eventTitle.trim()}" updated`);
+      }
     } else {
       createCalendarEvent({
         title: eventTitle.trim(),
@@ -463,8 +654,13 @@ export default function CalendarPage() {
         meetingUrl: eventMeetingUrl.trim() || undefined,
         description: eventDescription.trim() || undefined,
         participantIds: eventParticipantIds,
+        recurrence: ruleToSave,
       });
-      showToast(`Event "${eventTitle.trim()}" scheduled`);
+      showToast(
+        ruleToSave
+          ? `Recurring event "${eventTitle.trim()}" scheduled`
+          : `Event "${eventTitle.trim()}" scheduled`
+      );
     }
     setIsEventModalOpen(false);
   };
@@ -876,6 +1072,17 @@ export default function CalendarPage() {
                             </span>
                           )}
 
+                          {/* Recurrence Pill Badge */}
+                          {isEventRecurring(evt) && (
+                            <span
+                              title={formatRecurrenceRule(evt.recurrence, evt.startAt)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5 text-blue-500" />
+                              <span>Repeats</span>
+                            </span>
+                          )}
+
                           {/* Category Badge with visible text and color badge */}
                           <span
                             className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-2xs"
@@ -961,14 +1168,14 @@ export default function CalendarPage() {
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => handleOpenEventModal(evt)}
+                          onClick={() => handleInitiateEdit(evt)}
                           title="Edit event"
                           className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => setEventToDelete(evt)}
+                          onClick={() => handleInitiateDelete(evt)}
                           title="Delete event"
                           className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
                         >
@@ -1046,8 +1253,13 @@ export default function CalendarPage() {
                                   >
                                     {cat?.name || 'General'}
                                   </span>
-                                  <span className="text-[9px] text-zinc-400 font-mono">
-                                    {evt.allDay ? 'All Day' : startTime}
+                                  <span className="text-[9px] text-zinc-400 font-mono flex items-center gap-1">
+                                    {isEventRecurring(evt) && (
+                                      <span title={formatRecurrenceRule(evt.recurrence, evt.startAt)} className="inline-flex">
+                                        <RotateCcw className="w-2.5 h-2.5 text-blue-500 shrink-0" />
+                                      </span>
+                                    )}
+                                    <span>{evt.allDay ? 'All Day' : startTime}</span>
                                   </span>
                                 </div>
 
@@ -1117,11 +1329,14 @@ export default function CalendarPage() {
                           <div
                             key={e.id}
                             onClick={() => setSelectedDetailEvent(e)}
-                            className="p-1 rounded-md text-[10px] font-medium text-white truncate cursor-pointer hover:opacity-90 shadow-2xs transition-all hover:scale-[1.02]"
+                            className="p-1 rounded-md text-[10px] font-medium text-white truncate cursor-pointer hover:opacity-90 shadow-2xs transition-all hover:scale-[1.02] flex items-center gap-1"
                             style={{ backgroundColor: cat?.colour || '#3B82F6' }}
-                            title={`${e.title} (${cat?.name || 'General'})`}
+                            title={`${e.title} (${cat?.name || 'General'})${isEventRecurring(e) ? ' • ' + formatRecurrenceRule(e.recurrence, e.startAt) : ''}`}
                           >
-                            {e.title}
+                            {isEventRecurring(e) && (
+                              <RotateCcw className="w-2.5 h-2.5 shrink-0 opacity-80" />
+                            )}
+                            <span className="truncate">{e.title}</span>
                           </div>
                         );
                       })}
@@ -1169,7 +1384,10 @@ export default function CalendarPage() {
                 {/* Google Calendar Action Icons on Top Right: Edit, Duplicate, Delete, Close */}
                 <div className="flex items-center gap-1">
                   <button
-                    onClick={() => handleEditFromDetail(selectedDetailEvent)}
+                    onClick={() => {
+                      setSelectedDetailEvent(null);
+                      handleInitiateEdit(selectedDetailEvent);
+                    }}
                     title="Edit event"
                     className="p-2 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 transition-all cursor-pointer"
                   >
@@ -1185,7 +1403,10 @@ export default function CalendarPage() {
                   </button>
 
                   <button
-                    onClick={() => setEventToDelete(selectedDetailEvent)}
+                    onClick={() => {
+                      setSelectedDetailEvent(null);
+                      handleInitiateDelete(selectedDetailEvent);
+                    }}
                     title="Delete event"
                     className="p-2 text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 rounded-full hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer"
                   >
@@ -1212,11 +1433,11 @@ export default function CalendarPage() {
                     className="w-4 h-4 rounded-md mt-1.5 shrink-0 shadow-sm"
                     style={{ backgroundColor: cat.colour }}
                   />
-                  <div>
+                  <div className="flex-1 min-w-0">
                     <h2 className="text-xl font-bold text-zinc-900 dark:text-white leading-tight">
                       {selectedDetailEvent.title}
                     </h2>
-                    <div className="flex items-center gap-2 mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                    <div className="flex items-center gap-2 mt-1.5 text-xs text-zinc-600 dark:text-zinc-400 flex-wrap">
                       <span className="font-semibold text-zinc-800 dark:text-zinc-200">{dt.dateStr}</span>
                       <span>•</span>
                       <span>{dt.timeStr}</span>
@@ -1226,6 +1447,14 @@ export default function CalendarPage() {
                         </span>
                       )}
                     </div>
+
+                    {/* Google Calendar Style Recurrence Description Row */}
+                    {isEventRecurring(selectedDetailEvent) && (
+                      <div className="flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/60 text-xs font-semibold w-fit">
+                        <RotateCcw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span>Repeats: {formatRecurrenceRule(selectedDetailEvent.recurrence, selectedDetailEvent.startAt)}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1330,6 +1559,144 @@ export default function CalendarPage() {
           </div>
         );
       })()}
+
+      {/* 5A. GOOGLE CALENDAR STYLE EDIT RECURRING EVENT DIALOG */}
+      {recurringEditTarget && (
+        <div
+          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setRecurringEditTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3.5 mb-4">
+              <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-inner">
+                <RotateCcw className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Edit recurring event
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                  {recurringEditTarget.title}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-4 leading-relaxed">
+              Would you like to edit only this occurrence or the entire recurring series?
+            </p>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleProceedEditRecurring('this_event')}
+                className="w-full text-left p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all cursor-pointer group"
+              >
+                <div className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                  This event
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Only modify this specific occurrence ({new Date(recurringEditTarget.startAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleProceedEditRecurring('all_events')}
+                className="w-full text-left p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all cursor-pointer group"
+              >
+                <div className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                  All events
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Update all future and past occurrences in this series
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end mt-5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setRecurringEditTarget(null)}
+                className="px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5B. GOOGLE CALENDAR STYLE DELETE RECURRING EVENT DIALOG */}
+      {recurringDeleteTarget && (
+        <div
+          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setRecurringDeleteTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3.5 mb-4">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete recurring event
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                  {recurringDeleteTarget.title}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-4 leading-relaxed">
+              Would you like to delete only this occurrence or the entire recurring series?
+            </p>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleProceedDeleteRecurring('this_event')}
+                className="w-full text-left p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 transition-all cursor-pointer group"
+              >
+                <div className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400">
+                  This event
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Only remove this specific date ({new Date(recurringDeleteTarget.startAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleProceedDeleteRecurring('all_events')}
+                className="w-full text-left p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 transition-all cursor-pointer group"
+              >
+                <div className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                  All events
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Permanently delete the entire recurring series
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end mt-5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setRecurringDeleteTarget(null)}
+                className="px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 5. CUSTOM DELETE CONFIRMATION DIALOG */}
       {eventToDelete && (
@@ -1498,6 +1865,195 @@ export default function CalendarPage() {
                   />
                 </div>
               </div>
+
+              {/* Single Occurrence Scope Alert */}
+              {editingEvent && editRecurringScope === 'this_event' && (
+                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs flex items-center gap-2">
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                  <span>
+                    Editing <strong>only this occurrence</strong> ({new Date(eventStartDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}). Future and past events in the series will remain unchanged.
+                  </span>
+                </div>
+              )}
+
+              {/* All Day Checkbox & Repeat Selector Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                  <input
+                    type="checkbox"
+                    checked={eventAllDay}
+                    onChange={(e) => setEventAllDay(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 rounded border-zinc-300 dark:border-zinc-700 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    All-day event
+                  </span>
+                </label>
+
+                {editRecurringScope !== 'this_event' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
+                      <RotateCcw className="w-3 h-3 text-blue-500" />
+                      <span>Repeat</span>
+                    </label>
+                    <select
+                      value={recurrenceFreq}
+                      onChange={(e) => handleRecurrenceFreqChange(e.target.value as RecurrenceFrequency)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      {getPresetOptions(eventStartDate).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.value === 'custom' && recurrenceFreq === 'custom'
+                            ? `Custom: ${formatRecurrenceRule({
+                                frequency: 'custom',
+                                interval: customInterval,
+                                daysOfWeek: customDaysOfWeek,
+                                endType: customEndType,
+                                endDate: customEndDate,
+                                count: customCount,
+                              }, eventStartDate)}`
+                            : opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Custom Recurrence Panel */}
+              {editRecurringScope !== 'this_event' && (recurrenceFreq === 'custom' || showCustomRecurrence) && (
+                <div className="p-3.5 rounded-2xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 space-y-3 animate-in fade-in duration-150">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                      <RotateCcw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      Custom Recurrence
+                    </span>
+                    {recurrenceFreq !== 'custom' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomRecurrence(false)}
+                        className="text-[11px] font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                      >
+                        Close
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Repeat every N [days / weeks / months] */}
+                  <div className="flex items-center gap-2 text-xs flex-wrap">
+                    <span className="text-zinc-700 dark:text-zinc-300 font-medium">Repeat every</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={customInterval}
+                      onChange={(e) => setCustomInterval(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="w-14 px-2 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-center font-bold text-xs text-zinc-900 dark:text-white"
+                    />
+                    <select
+                      value={customUnit}
+                      onChange={(e) => {
+                        const unit = e.target.value as 'day' | 'week' | 'month';
+                        setCustomUnit(unit);
+                        if (unit === 'day') setRecurrenceFreq('daily');
+                        else if (unit === 'week') setRecurrenceFreq('custom');
+                        else if (unit === 'month') setRecurrenceFreq('monthly');
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-white"
+                    >
+                      <option value="day">{customInterval === 1 ? 'day' : 'days'}</option>
+                      <option value="week">{customInterval === 1 ? 'week' : 'weeks'}</option>
+                      <option value="month">{customInterval === 1 ? 'month' : 'months'}</option>
+                    </select>
+                  </div>
+
+                  {/* Day of week toggles (when week is active) */}
+                  {customUnit === 'week' && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
+                        Repeat on
+                      </label>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((dayChar, dayIdx) => {
+                          const isSelected = customDaysOfWeek.includes(dayIdx);
+                          return (
+                            <button
+                              type="button"
+                              key={dayIdx}
+                              onClick={() => toggleCustomDayOfWeek(dayIdx)}
+                              className={`w-7 h-7 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                                isSelected
+                                  ? 'bg-blue-600 text-white shadow-xs'
+                                  : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 hover:border-blue-400'
+                              }`}
+                            >
+                              {dayChar}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Ends Condition */}
+                  <div className="space-y-1.5 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
+                    <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                      Ends
+                    </label>
+                    <div className="space-y-2 text-xs">
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="radio"
+                          name="recurrenceEnd"
+                          checked={customEndType === 'never'}
+                          onChange={() => setCustomEndType('never')}
+                          className="text-blue-600 cursor-pointer"
+                        />
+                        <span className="text-zinc-700 dark:text-zinc-300">Never</span>
+                      </label>
+
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="radio"
+                          name="recurrenceEnd"
+                          checked={customEndType === 'until_date'}
+                          onChange={() => setCustomEndType('until_date')}
+                          className="text-blue-600 cursor-pointer"
+                        />
+                        <span className="text-zinc-700 dark:text-zinc-300">On date</span>
+                        <input
+                          type="date"
+                          disabled={customEndType !== 'until_date'}
+                          value={customEndDate}
+                          onChange={(e) => setCustomEndDate(e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs bg-white dark:bg-zinc-800 disabled:opacity-50 text-zinc-900 dark:text-white"
+                        />
+                      </label>
+
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="radio"
+                          name="recurrenceEnd"
+                          checked={customEndType === 'count'}
+                          onChange={() => setCustomEndType('count')}
+                          className="text-blue-600 cursor-pointer"
+                        />
+                        <span className="text-zinc-700 dark:text-zinc-300">After</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={999}
+                          disabled={customEndType !== 'count'}
+                          value={customCount}
+                          onChange={(e) => setCustomCount(Math.max(1, parseInt(e.target.value) || 1))}
+                          className="w-16 px-2 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs text-center bg-white dark:bg-zinc-800 disabled:opacity-50 font-bold text-zinc-900 dark:text-white"
+                        />
+                        <span className="text-zinc-700 dark:text-zinc-300">occurrences</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

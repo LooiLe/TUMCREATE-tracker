@@ -74,7 +74,35 @@ export async function GET() {
         }
       })(),
       prisma.calendarCategory.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.calendarEvent.findMany({ orderBy: { startAt: 'asc' } }),
+      (async () => {
+        try {
+          const raw = await prisma.$queryRaw<any[]>`
+            SELECT * FROM "events" ORDER BY "start_at" ASC;
+          `;
+          return raw.map((e) => ({
+            id: e.id,
+            title: e.title,
+            categoryId: e.category_id,
+            startAt: e.start_at,
+            endAt: e.end_at,
+            allDay: Boolean(e.all_day),
+            location: e.location || undefined,
+            meetingUrl: e.meeting_url || undefined,
+            description: e.description || undefined,
+            participantIds: Array.isArray(e.participant_ids) ? e.participant_ids : [],
+            reminderAt: e.reminder_at || undefined,
+            recurrence: e.recurrence ? (typeof e.recurrence === 'string' ? JSON.parse(e.recurrence) : e.recurrence) : undefined,
+            recurringEventId: e.recurring_event_id || undefined,
+            originalStartTime: e.original_start_time || undefined,
+            exceptionDates: Array.isArray(e.exception_dates) ? e.exception_dates : [],
+            createdBy: e.created_by,
+            createdAt: e.created_at instanceof Date ? e.created_at.toISOString() : String(e.created_at),
+            updatedAt: e.updated_at instanceof Date ? e.updated_at.toISOString() : String(e.updated_at),
+          }));
+        } catch {
+          return prisma.calendarEvent.findMany({ orderBy: { startAt: 'asc' } });
+        }
+      })(),
       prisma.question.findMany({ orderBy: { createdAt: 'desc' } }),
       prisma.questionAnswer.findMany({ orderBy: { createdAt: 'asc' } }),
       prisma.notification.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
@@ -171,7 +199,7 @@ export async function GET() {
       updatedAt: c.updatedAt.toISOString(),
     }));
 
-    const calendarEvents = dbCalendarEvents.map((e) => ({
+    const calendarEvents = dbCalendarEvents.map((e: any) => ({
       id: e.id,
       title: e.title,
       categoryId: e.categoryId,
@@ -183,9 +211,13 @@ export async function GET() {
       description: e.description || undefined,
       participantIds: e.participantIds || [],
       reminderAt: e.reminderAt || undefined,
+      recurrence: e.recurrence,
+      recurringEventId: e.recurringEventId || undefined,
+      originalStartTime: e.originalStartTime || undefined,
+      exceptionDates: e.exceptionDates || [],
       createdBy: e.createdBy,
-      createdAt: e.createdAt.toISOString(),
-      updatedAt: e.updatedAt.toISOString(),
+      createdAt: e.createdAt instanceof Date ? e.createdAt.toISOString() : String(e.createdAt),
+      updatedAt: e.updatedAt instanceof Date ? e.updatedAt.toISOString() : String(e.updatedAt),
     }));
 
     const questions = dbQuestions.map((q) => ({
