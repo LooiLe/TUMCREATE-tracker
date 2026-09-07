@@ -23,10 +23,46 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const users = await prisma.user.findMany({
-      where,
-      orderBy: { createdAt: 'asc' },
-    });
+    let users: any[];
+    try {
+      users = await prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'asc' },
+      });
+    } catch {
+      let rawSql = `SELECT id, name, email, role, is_administrator, availability_status, availability_note, return_date, title, avatar_url, account_status, primary_working_area_id, is_resigned, resigned_date, resignation_reason, contributions_summary, created_at
+                    FROM users WHERE 1=1`;
+      const params: any[] = [];
+      let pIdx = 1;
+      if (role) {
+        rawSql += ` AND role = $${pIdx++}::"UserRole"`;
+        params.push(role);
+      }
+      if (status) {
+        rawSql += ` AND availability_status = $${pIdx++}::"AvailabilityStatus"`;
+        params.push(status);
+      }
+      if (search) {
+        rawSql += ` AND (name ILIKE $${pIdx} OR email ILIKE $${pIdx} OR availability_note ILIKE $${pIdx})`;
+        params.push(`%${search}%`);
+        pIdx++;
+      }
+      rawSql += ` ORDER BY created_at ASC`;
+      const rows = await prisma.$queryRawUnsafe<any[]>(rawSql, ...params);
+      users = rows.map((r) => ({
+        ...r,
+        isAdministrator: r.is_administrator,
+        availabilityStatus: r.availability_status,
+        availabilityNote: r.availability_note,
+        returnDate: r.return_date,
+        avatarUrl: r.avatar_url,
+        primaryWorkingAreaId: r.primary_working_area_id,
+        isResigned: r.is_resigned,
+        resignedDate: r.resigned_date,
+        resignationReason: r.resignation_reason,
+        contributionsSummary: r.contributions_summary,
+      }));
+    }
 
     const todayStr = new Date().toISOString().split('T')[0];
     const formatted = users.map((u) => {
@@ -36,13 +72,12 @@ export async function GET(request: NextRequest) {
         name: u.name,
         email: u.email,
         role: u.role,
-        isAdministrator: u.isAdministrator,
-        availabilityStatus: isExpired ? 'active' : u.availabilityStatus,
-        availabilityNote: isExpired ? '' : (u.availabilityNote || ''),
-        returnDate: isExpired ? undefined : (u.returnDate || undefined),
-        avatarUrl: u.avatarUrl || undefined,
-        institutionalId: u.institutionalId || undefined,
-        title: u.title || undefined,
+        isAdministrator: u.isAdministrator ?? u.is_administrator,
+        availabilityStatus: isExpired ? 'active' : (u.availabilityStatus ?? u.availability_status),
+        availabilityNote: isExpired ? '' : (u.availabilityNote ?? u.availability_note ?? ''),
+        returnDate: isExpired ? undefined : (u.returnDate ?? u.return_date ?? undefined),
+        avatarUrl: u.avatarUrl ?? u.avatar_url ?? undefined,
+        title: u.title ?? undefined,
       };
     });
 
@@ -60,7 +95,6 @@ export async function POST(request: NextRequest) {
       id,
       name,
       email,
-      institutionalId,
       role,
       isAdministrator,
       availabilityStatus,
@@ -77,48 +111,80 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = name.trim();
+    const userRole = role || 'research_fellow';
+    const userTitle = title ? title.trim() : (userRole === 'intern' ? 'Research Intern' : 'Research Associate');
     const userId = id || `user_${Date.now()}`;
-    const instId = institutionalId || `TUM-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const user = await prisma.user.upsert({
-      where: { email: email.trim().toLowerCase() },
-      update: {
-        name: name.trim(),
-        role: (role as UserRole) || undefined,
-        isAdministrator: typeof isAdministrator === 'boolean' ? isAdministrator : undefined,
-        availabilityStatus: (availabilityStatus as AvailabilityStatus) || undefined,
-        availabilityNote: availabilityNote !== undefined ? availabilityNote : undefined,
-        returnDate: returnDate !== undefined ? returnDate : undefined,
-        title: title ? title.trim() : undefined,
-        avatarUrl: avatarUrl || undefined,
-      },
-      create: {
-        id: userId,
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        institutionalId: instId,
-        role: (role as UserRole) || 'research_fellow',
-        isAdministrator: !!isAdministrator,
-        availabilityStatus: (availabilityStatus as AvailabilityStatus) || 'active',
-        availabilityNote: availabilityNote || '',
-        returnDate: returnDate || null,
-        title: title ? title.trim() : null,
-        avatarUrl: avatarUrl || null,
-      },
-    });
+    let user: any;
+    try {
+      user = await prisma.user.upsert({
+        where: { email: cleanEmail },
+        update: {
+          name: cleanName,
+          role: (userRole as any) || undefined,
+          isAdministrator: typeof isAdministrator === 'boolean' ? isAdministrator : undefined,
+          availabilityStatus: (availabilityStatus as any) || undefined,
+          availabilityNote: availabilityNote !== undefined ? availabilityNote : undefined,
+          returnDate: returnDate !== undefined ? returnDate : undefined,
+          title: userTitle || undefined,
+          avatarUrl: avatarUrl || undefined,
+        },
+        create: {
+          id: userId,
+          name: cleanName,
+          email: cleanEmail,
+          role: (userRole as any) || 'research_fellow',
+          isAdministrator: !!isAdministrator,
+          availabilityStatus: (availabilityStatus as any) || 'active',
+          availabilityNote: availabilityNote || '',
+          returnDate: returnDate || null,
+          title: userTitle || null,
+          avatarUrl: avatarUrl || null,
+        },
+      });
+    } catch (upsertErr) {
+      // Direct raw PostgreSQL upsert for seamless newly-added enum support
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO users (id, name, email, role, is_administrator, availability_status, availability_note, return_date, title, avatar_url, created_at, updated_at)
+         VALUES ($1, $2, $3, $4::"UserRole", $5, $6::"AvailabilityStatus", $7, $8, $9, $10, NOW(), NOW())
+         ON CONFLICT (email) DO UPDATE SET
+           name = EXCLUDED.name,
+           role = EXCLUDED.role,
+           title = COALESCE(EXCLUDED.title, users.title),
+           avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
+           updated_at = NOW()`,
+        userId,
+        cleanName,
+        cleanEmail,
+        userRole,
+        !!isAdministrator,
+        availabilityStatus || 'active',
+        availabilityNote || '',
+        returnDate || null,
+        userTitle || null,
+        avatarUrl || null
+      );
+
+      const rows = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT * FROM users WHERE email = $1 LIMIT 1`,
+        cleanEmail
+      );
+      user = rows[0];
+    }
 
     const formatted = {
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
-      isAdministrator: user.isAdministrator,
-      availabilityStatus: user.availabilityStatus,
-      availabilityNote: user.availabilityNote || '',
-      returnDate: user.returnDate || undefined,
-      avatarUrl: user.avatarUrl || undefined,
-      institutionalId: user.institutionalId || undefined,
-      title: user.title || undefined,
+      isAdministrator: user.isAdministrator ?? user.is_administrator,
+      availabilityStatus: user.availabilityStatus ?? user.availability_status,
+      availabilityNote: user.availabilityNote ?? user.availability_note ?? '',
+      returnDate: user.returnDate ?? user.return_date ?? undefined,
+      avatarUrl: user.avatarUrl ?? user.avatar_url ?? undefined,
+      title: user.title ?? undefined,
     };
 
     return NextResponse.json({ success: true, data: formatted }, { status: 201 });

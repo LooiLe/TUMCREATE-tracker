@@ -5,6 +5,32 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    const fetchUsers = async () => {
+      try {
+        return await prisma.user.findMany({ orderBy: { createdAt: 'asc' } });
+      } catch {
+        const rows = await prisma.$queryRawUnsafe<any[]>(
+          `SELECT id, name, email, role, is_administrator, availability_status, availability_note,
+                  return_date, avatar_url, title, primary_working_area_id, is_resigned,
+                  resigned_date, resignation_reason, contributions_summary, created_at
+           FROM users ORDER BY created_at ASC`
+        );
+        return rows.map(r => ({
+          ...r,
+          isAdministrator: r.is_administrator,
+          availabilityStatus: r.availability_status,
+          availabilityNote: r.availability_note,
+          returnDate: r.return_date,
+          avatarUrl: r.avatar_url,
+          primaryWorkingAreaId: r.primary_working_area_id,
+          isResigned: r.is_resigned,
+          resignedDate: r.resigned_date,
+          resignationReason: r.resignation_reason,
+          contributionsSummary: r.contributions_summary,
+        }));
+      }
+    };
+
     const [
       dbUsers,
       dbWorkingAreas,
@@ -18,7 +44,7 @@ export async function GET() {
       dbNotifications,
       dbAuditLogs,
     ] = await Promise.all([
-      prisma.user.findMany({ orderBy: { createdAt: 'asc' } }),
+      fetchUsers(),
       prisma.workingArea.findMany({ orderBy: { displayOrder: 'asc' } }),
       prisma.actionItem.findMany({ orderBy: { createdAt: 'desc' } }),
       prisma.kPI.findMany({ orderBy: { createdAt: 'asc' } }),
@@ -44,7 +70,6 @@ export async function GET() {
         availabilityNote: isExpired ? '' : (u.availabilityNote || ''),
         returnDate: isExpired ? undefined : (u.returnDate || undefined),
         avatarUrl: u.avatarUrl || undefined,
-        institutionalId: u.institutionalId || undefined,
         title: u.title || undefined,
         primaryWorkingAreaId: u.primaryWorkingAreaId || undefined,
         isResigned: !!u.isResigned,
@@ -105,6 +130,7 @@ export async function GET() {
       schedule: m.schedule || undefined,
       targetDate: m.targetDate || undefined,
       status: m.status,
+      checkpoints: (m as any).checkpoints ? (typeof (m as any).checkpoints === 'string' ? JSON.parse((m as any).checkpoints) : (m as any).checkpoints) : undefined,
       createdBy: m.createdBy,
       createdAt: m.createdAt.toISOString(),
       updatedAt: m.updatedAt.toISOString(),

@@ -13,14 +13,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
     const body = await request.json();
-    const { name, description, workingAreaId, ownerId, targetDate, status } = body;
+    const { name, description, workingAreaId, ownerId, schedule, targetDate, status, checkpoints } = body;
 
     const data: any = {};
     if (name !== undefined) data.name = name.trim();
     if (description !== undefined) data.description = description ? description.trim() : null;
     if (workingAreaId !== undefined) data.workingAreaId = workingAreaId || null;
     if (ownerId !== undefined) data.ownerId = ownerId || null;
+    if (schedule !== undefined) data.schedule = schedule || null;
     if (targetDate !== undefined) data.targetDate = targetDate || null;
+    if (checkpoints !== undefined) {
+      data.checkpoints = Array.isArray(checkpoints) ? JSON.stringify(checkpoints) : (checkpoints || null);
+    }
     if (status !== undefined) {
       data.status = status as MilestoneStatus;
       if (status === 'completed') {
@@ -30,7 +34,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const updated = await prisma.milestone.update({
+    const updated: any = await prisma.milestone.update({
       where: { id },
       data,
     });
@@ -42,8 +46,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       description: updated.description || undefined,
       workingAreaId: updated.workingAreaId || undefined,
       ownerId: updated.ownerId || undefined,
+      schedule: updated.schedule || undefined,
       targetDate: updated.targetDate || undefined,
       status: updated.status,
+      checkpoints: updated.checkpoints ? (typeof updated.checkpoints === 'string' ? JSON.parse(updated.checkpoints) : updated.checkpoints) : undefined,
       createdBy: updated.createdBy,
       createdAt: updated.createdAt.toISOString(),
       updatedAt: updated.updatedAt.toISOString(),

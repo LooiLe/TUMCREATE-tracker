@@ -69,7 +69,6 @@ async function main() {
         returnDate: u.returnDate || null,
         avatarUrl: u.avatarUrl || null,
         title: u.title || null,
-        institutionalId: u.institutionalId || null,
         primaryWorkingAreaId: u.primaryWorkingAreaId || null,
         isResigned: !!u.isResigned,
         resignedDate: u.resignedDate || null,

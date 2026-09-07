@@ -18,15 +18,17 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'asc' },
     });
 
-    const formatted = milestones.map((m) => ({
+    const formatted = milestones.map((m: any) => ({
       id: m.id,
       kpiId: m.kpiId,
       name: m.name,
       description: m.description || undefined,
       workingAreaId: m.workingAreaId || undefined,
       ownerId: m.ownerId || undefined,
+      schedule: m.schedule || undefined,
       targetDate: m.targetDate || undefined,
       status: m.status,
+      checkpoints: m.checkpoints ? (typeof m.checkpoints === 'string' ? JSON.parse(m.checkpoints) : m.checkpoints) : undefined,
       createdBy: m.createdBy,
       createdAt: m.createdAt.toISOString(),
       updatedAt: m.updatedAt.toISOString(),
@@ -50,8 +52,10 @@ export async function POST(request: NextRequest) {
       description,
       workingAreaId,
       ownerId,
+      schedule,
       targetDate,
       status,
+      checkpoints,
       createdBy,
     } = body;
 
@@ -70,10 +74,12 @@ export async function POST(request: NextRequest) {
         description: description ? description.trim() : null,
         workingAreaId: workingAreaId || null,
         ownerId: ownerId || null,
+        schedule: schedule || null,
         targetDate: targetDate || null,
         status: (status as MilestoneStatus) || 'upcoming',
+        checkpoints: checkpoints ? (typeof checkpoints === 'string' ? checkpoints : JSON.stringify(checkpoints)) : null,
         createdBy,
-      },
+      } as any,
     });
 
     const formatted = {

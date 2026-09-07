@@ -34,7 +34,8 @@ import {
   AlertCircle,
   ExternalLink,
   Layers,
-  Target
+  Target,
+  UserCog
 } from 'lucide-react';
 
 export default function MembersPage() {
@@ -62,7 +63,16 @@ export default function MembersPage() {
   const [statusDraft, setStatusDraft] = useState<AvailabilityStatus>(currentUser?.availabilityStatus || 'active');
   const [noteDraft, setNoteDraft] = useState(currentUser?.availabilityNote || '');
   const [returnDateDraft, setReturnDateDraft] = useState(currentUser?.returnDate || '');
-  const [areaDraft, setAreaDraft] = useState<string>(currentUser?.primaryWorkingAreaId || '');
+
+  // Edit Member Profile Modal
+  const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
+  const [profileTargetMember, setProfileTargetMember] = useState<User | null>(null);
+  const [profileNameDraft, setProfileNameDraft] = useState('');
+  const [profileRoleDraft, setProfileRoleDraft] = useState<any>('research_fellow');
+  const [profileTitleDraft, setProfileTitleDraft] = useState('');
+  const [profileEmailDraft, setProfileEmailDraft] = useState('');
+  const [profileAreaDraft, setProfileAreaDraft] = useState('');
+  const [profileAvatarDraft, setProfileAvatarDraft] = useState('');
 
   // Record Resignation Modal
   const [isResignModalOpen, setIsResignModalOpen] = useState(false);
@@ -112,9 +122,8 @@ export default function MembersPage() {
         const roleMatch = ROLE_LABELS[u.role].toLowerCase().includes(q);
         const noteMatch = u.availabilityNote?.toLowerCase().includes(q);
         const titleMatch = u.title?.toLowerCase().includes(q);
-        const idMatch = u.institutionalId?.toLowerCase().includes(q);
         const areaMatch = workingAreas.find((w) => w.id === u.primaryWorkingAreaId)?.name.toLowerCase().includes(q);
-        if (!nameMatch && !emailMatch && !roleMatch && !noteMatch && !titleMatch && !idMatch && !areaMatch) return false;
+        if (!nameMatch && !emailMatch && !roleMatch && !noteMatch && !titleMatch && !areaMatch) return false;
       }
       return true;
     });
@@ -132,8 +141,7 @@ export default function MembersPage() {
         const reasonMatch = u.resignationReason?.toLowerCase().includes(q);
         const contribMatch = u.contributionsSummary?.toLowerCase().includes(q);
         const titleMatch = u.title?.toLowerCase().includes(q);
-        const idMatch = u.institutionalId?.toLowerCase().includes(q);
-        if (!nameMatch && !emailMatch && !roleMatch && !reasonMatch && !contribMatch && !titleMatch && !idMatch) return false;
+        if (!nameMatch && !emailMatch && !roleMatch && !reasonMatch && !contribMatch && !titleMatch) return false;
       }
       return true;
     });
@@ -153,7 +161,6 @@ export default function MembersPage() {
     setStatusDraft(member.availabilityStatus);
     setNoteDraft(member.availabilityNote || '');
     setReturnDateDraft(member.returnDate || '');
-    setAreaDraft(member.primaryWorkingAreaId || '');
     setIsStatusModalOpen(true);
   };
 
@@ -161,11 +168,34 @@ export default function MembersPage() {
     e.preventDefault();
     if (targetMember) {
       updateMemberAvailability(targetMember.id, statusDraft, noteDraft, returnDateDraft);
-      if (areaDraft !== (targetMember.primaryWorkingAreaId || '')) {
-        updateUser(targetMember.id, { primaryWorkingAreaId: areaDraft || undefined });
-      }
     }
     setIsStatusModalOpen(false);
+  };
+
+  // Open Edit Profile Modal
+  const openEditProfileModalFor = (member: User) => {
+    setProfileTargetMember(member);
+    setProfileNameDraft(member.name || '');
+    setProfileRoleDraft(member.role || 'research_fellow');
+    setProfileTitleDraft(member.title || '');
+    setProfileEmailDraft(member.email || '');
+    setProfileAreaDraft(member.primaryWorkingAreaId || '');
+    setProfileAvatarDraft(member.avatarUrl || '');
+    setIsEditProfileModalOpen(true);
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profileTargetMember) return;
+    updateUser(profileTargetMember.id, {
+      name: profileNameDraft.trim() || profileTargetMember.name,
+      role: profileRoleDraft,
+      title: profileTitleDraft.trim() || undefined,
+      email: profileEmailDraft.trim() || profileTargetMember.email,
+      primaryWorkingAreaId: profileAreaDraft || undefined,
+      avatarUrl: profileAvatarDraft.trim() || undefined,
+    });
+    setIsEditProfileModalOpen(false);
   };
 
   // Open resignation modal
@@ -360,7 +390,7 @@ export default function MembersPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by member name, role, email, institutional ID, or working area..."
+              placeholder="Search by member name, role, email, or working area..."
               className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -403,6 +433,7 @@ export default function MembersPage() {
               <option value="research_fellow">Research Fellow</option>
               <option value="research_engineer">Research Engineer</option>
               <option value="research_assistant">Research Assistant</option>
+              <option value="intern">Research Intern</option>
             </select>
           </div>
         </div>
@@ -481,15 +512,25 @@ export default function MembersPage() {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
-                          {member.name}
-                        </h3>
-                        {member.isAdministrator && (
-                          <span className="text-[9px] bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300 font-bold px-1.5 py-0.2 rounded">
-                            Admin
-                          </span>
-                        )}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h3 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
+                            {member.name}
+                          </h3>
+                          {member.isAdministrator && (
+                            <span className="text-[9px] bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300 font-bold px-1.5 py-0.2 rounded shrink-0">
+                              Admin
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openEditProfileModalFor(member)}
+                          className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                          title={`Edit profile and assigned research track for ${member.name}`}
+                        >
+                          <UserCog className="w-3.5 h-3.5" />
+                        </button>
                       </div>
 
                       <div className="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
@@ -501,29 +542,31 @@ export default function MembersPage() {
                           {member.title}
                         </div>
                       )}
-                      {member.institutionalId && (
-                        <div className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                          ID: {member.institutionalId}
-                        </div>
-                      )}
                     </div>
                   </div>
 
-                  {/* Working Area Badge */}
+                  {/* Working Area Badge (Click to open profile) */}
                   <div className="mt-2.5">
                     {memberArea ? (
-                      <span
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 px-2 py-0.5 rounded-md truncate max-w-full"
-                        title={`Assigned to Track ${areaIdx + 1}: ${memberArea.name}`}
+                      <button
+                        type="button"
+                        onClick={() => openEditProfileModalFor(member)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded-md truncate max-w-full text-left transition-colors cursor-pointer"
+                        title={`Assigned to Track ${areaIdx + 1}: ${memberArea.name}. Click to change research track under Profile.`}
                       >
                         <Layers className="w-3 h-3 text-blue-500 shrink-0" />
                         <span className="truncate">Track {areaIdx + 1}: {memberArea.name.split(' ')[0]} {memberArea.name.split(' ')[1] || ''}...</span>
-                      </span>
+                      </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-2 py-0.5 rounded-md">
+                      <button
+                        type="button"
+                        onClick={() => openEditProfileModalFor(member)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 px-2 py-0.5 rounded-md text-left transition-colors cursor-pointer"
+                        title="Cross-track / general. Click to assign a research track under Profile."
+                      >
                         <Layers className="w-3 h-3 text-zinc-400 shrink-0" />
                         <span>Cross-Track / General</span>
-                      </span>
+                      </button>
                     )}
                   </div>
 
@@ -545,7 +588,7 @@ export default function MembersPage() {
                           type="button"
                           onClick={() => openStatusModalFor(member)}
                           className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
-                          title={`Update availability status or working area for ${member.name}`}
+                          title={`Update availability status for ${member.name}`}
                         >
                           <Edit2 className="w-2.5 h-2.5" />
                           <span>Update</span>
@@ -815,12 +858,6 @@ export default function MembersPage() {
                               {member.title}
                             </div>
                           )}
-
-                          {member.institutionalId && (
-                            <div className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                              Former ID: {member.institutionalId}
-                            </div>
-                          )}
                         </div>
                       </div>
 
@@ -1059,27 +1096,6 @@ export default function MembersPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Assigned Working Area / Research Track
-                </label>
-                <select
-                  value={areaDraft}
-                  onChange={(e) => setAreaDraft(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Cross-Track / General Leadership --</option>
-                  {workingAreas.map((w, idx) => (
-                    <option key={w.id} value={w.id}>
-                      Track {idx + 1}: {w.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-zinc-400 mt-1">
-                  Groups this member under their corresponding research track and KPI dashboard.
-                </p>
-              </div>
-
               {(statusDraft === 'vacation' || statusDraft === 'away' || statusDraft === 'on_leave' || statusDraft === 'sick') && (
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -1129,6 +1145,150 @@ export default function MembersPage() {
         </div>
       )}
 
+      {/* MODAL: Edit Member Profile */}
+      {isEditProfileModalOpen && profileTargetMember && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 my-8">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300 flex items-center justify-center">
+                  <UserCog className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">
+                    {profileTargetMember.id === currentUser?.id ? 'Edit Your Profile' : `Edit Profile: ${profileTargetMember.name}`}
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Manage member details, academic designation, and assigned research track.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditProfileModalOpen(false)}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Full Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileNameDraft}
+                  onChange={(e) => setProfileNameDraft(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    System Role
+                  </label>
+                  <select
+                    value={profileRoleDraft}
+                    onChange={(e) => setProfileRoleDraft(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="pi">Principal Investigator (PI)</option>
+                    <option value="research_fellow">Research Fellow</option>
+                    <option value="research_engineer">Research Engineer</option>
+                    <option value="research_assistant">Research Assistant</option>
+                    <option value="intern">Research Intern</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Job Title / Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={profileTitleDraft}
+                    onChange={(e) => setProfileTitleDraft(e.target.value)}
+                    placeholder="e.g. Senior Postdoctoral Fellow"
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={profileEmailDraft}
+                  onChange={(e) => setProfileEmailDraft(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {/* Assigned Working Area / Research Track Field Under Profile */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  <span className="flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Assigned Working Area / Research Track</span>
+                  </span>
+                </label>
+                <select
+                  value={profileAreaDraft}
+                  onChange={(e) => setProfileAreaDraft(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">-- Cross-Track / General Leadership --</option>
+                  {workingAreas.map((w, idx) => (
+                    <option key={w.id} value={w.id}>
+                      Track {idx + 1}: {w.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-zinc-400 mt-1">
+                  Groups this member under their corresponding research track and KPI dashboard.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Avatar Image URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  value={profileAvatarDraft}
+                  onChange={(e) => setProfileAvatarDraft(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditProfileModalOpen(false)}
+                  className="px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer"
+                >
+                  Save Profile Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* MODAL 2: Record Member Resignation */}
       {isResignModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1163,7 +1323,7 @@ export default function MembersPage() {
                   <option value="" disabled>Select active member...</option>
                   {activeMembers.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({ROLE_LABELS[m.role]}) {m.institutionalId ? `· ID: ${m.institutionalId}` : ''}
+                      {m.name} ({ROLE_LABELS[m.role]})
                     </option>
                   ))}
                 </select>

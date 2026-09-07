@@ -15,15 +15,16 @@ export function canManageAction(user: User | null, action: ActionItem): boolean 
   return action.ownerId === user.id || action.createdBy === user.id;
 }
 
+/**
+ * Working Areas, KPIs & Milestones permissions:
+ * All authenticated workspace members can create, edit, manage, and add milestone checkpoints.
+ */
 export function canManageKPI(user: User | null): boolean {
-  return isPIOrAdmin(user);
+  return !!user;
 }
 
 export function canManageMilestone(user: User | null, milestone?: Milestone): boolean {
-  if (!user) return false;
-  if (isPIOrAdmin(user)) return true;
-  if (milestone && milestone.ownerId === user.id) return true;
-  return false;
+  return !!user;
 }
 
 /**

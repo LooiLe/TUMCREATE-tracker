@@ -23,7 +23,6 @@ export const INITIAL_USERS: User[] = [
     availabilityNote: 'In office (CREATE Tower, Level 10)',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
     title: 'Principal Investigator & Project Director',
-    institutionalId: 'TUM-PI-001',
     createdAt: '2026-01-10T08:00:00Z',
   },
   {
@@ -36,7 +35,6 @@ export const INITIAL_USERS: User[] = [
     availabilityNote: 'Conducting hardware trials in Lab B',
     avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
     title: 'Senior Research Fellow (Embedded Systems)',
-    institutionalId: 'TUM-RF-042',
     primaryWorkingAreaId: 'wa_2',
     createdAt: '2026-01-15T09:00:00Z',
   },
@@ -50,7 +48,6 @@ export const INITIAL_USERS: User[] = [
     availabilityNote: 'Focusing on Cloud Telemetry API',
     avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
     title: 'Lead Software & Systems Engineer',
-    institutionalId: 'TUM-RE-088',
     primaryWorkingAreaId: 'wa_4',
     createdAt: '2026-02-01T08:30:00Z',
   },
@@ -65,7 +62,6 @@ export const INITIAL_USERS: User[] = [
     returnDate: '2026-09-08',
     avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
     title: 'Research Fellow (Perception & AI)',
-    institutionalId: 'TUM-RF-099',
     primaryWorkingAreaId: 'wa_3',
     createdAt: '2026-02-10T10:00:00Z',
   },
@@ -80,7 +76,6 @@ export const INITIAL_USERS: User[] = [
     returnDate: '2026-09-04',
     avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
     title: 'Graduate Research Assistant',
-    institutionalId: 'TUM-RA-112',
     primaryWorkingAreaId: 'wa_1',
     createdAt: '2026-03-01T09:00:00Z',
   },
@@ -93,7 +88,6 @@ export const INITIAL_USERS: User[] = [
     availabilityStatus: 'away',
     avatarUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
     title: 'Former Senior Research Fellow (Hardware Security)',
-    institutionalId: 'TUM-RF-018',
     primaryWorkingAreaId: 'wa_3',
     createdAt: '2025-08-01T08:00:00Z',
     isResigned: true,
@@ -110,7 +104,6 @@ export const INITIAL_USERS: User[] = [
     availabilityStatus: 'away',
     avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
     title: 'Former Systems & Telemetry Engineer',
-    institutionalId: 'TUM-RE-052',
     primaryWorkingAreaId: 'wa_4',
     createdAt: '2025-09-15T09:00:00Z',
     isResigned: true,
@@ -449,6 +442,11 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-10T00:00:00Z',
     updatedAt: '2026-08-20T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t1_1_1', name: 'Select & benchmark 64-bit CVA6 application core', targetDate: '2026-06-30', isCompleted: true, completedAt: '2026-06-15T00:00:00Z' },
+      { id: 'cp_t1_1_2', name: 'Specify 32-bit secure element crypto coprocessor interface', targetDate: '2027-03-31', isCompleted: true, completedAt: '2026-08-10T00:00:00Z' },
+      { id: 'cp_t1_1_3', name: 'Integrate SoC memory interconnect with PUF root-of-trust key storage', targetDate: '2028-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t1_2',
@@ -463,6 +461,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdAt: '2026-01-10T00:00:00Z',
     updatedAt: '2026-06-28T00:00:00Z',
     completedAt: '2026-06-28T16:00:00Z',
+    checkpoints: [
+      { id: 'cp_t1_2_1', name: 'Construct Verilator RTL testbench suite with automated regression harness', targetDate: '2026-04-30', isCompleted: true, completedAt: '2026-04-20T00:00:00Z' },
+      { id: 'cp_t1_2_2', name: 'Deploy CI/CD gate-level regression pipeline with automated test matrix', targetDate: '2026-06-30', isCompleted: true, completedAt: '2026-06-28T16:00:00Z' },
+    ],
   },
   {
     id: 'ms_t1_3',
@@ -476,6 +478,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-10T00:00:00Z',
     updatedAt: '2026-08-25T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t1_3_1', name: 'Build SystemC transaction-level simulation golden reference model', targetDate: '2026-12-31', isCompleted: true, completedAt: '2026-08-20T00:00:00Z' },
+      { id: 'cp_t1_3_2', name: 'Synthesize initial RTL prototype onto AMD/Xilinx FPGA development board', targetDate: '2027-06-30', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t1_4',
@@ -489,6 +495,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-10T00:00:00Z',
     updatedAt: '2026-01-10T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t1_4_1', name: 'Design dedicated test carrier PCB schematic and layout for ASIC bring-up', targetDate: '2028-06-30', isCompleted: false },
+      { id: 'cp_t1_4_2', name: 'Execute stage-1 bootloader bring-up and initialize secure Linux kernel', targetDate: '2029-06-30', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t1_5',
@@ -502,6 +512,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-10T00:00:00Z',
     updatedAt: '2026-01-10T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t1_5_1', name: 'Integrate CVA6 hardware root-of-trust with FIDO2 authentication stack', targetDate: '2030-06-30', isCompleted: false },
+      { id: 'cp_t1_5_2', name: 'Conduct live field pilot demonstrator with Singapore agency partners', targetDate: '2030-12-31', isCompleted: false },
+    ],
   },
 
   // ==================== Working Area T1-2 (Linked to kpi_t1_2) ====================
@@ -518,6 +532,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdAt: '2026-01-15T00:00:00Z',
     updatedAt: '2026-05-12T00:00:00Z',
     completedAt: '2026-05-12T14:00:00Z',
+    checkpoints: [
+      { id: 'cp_t2_1_1', name: 'Analyze NIST ML-KEM/Kyber and ML-DSA/Dilithium specification requirements', targetDate: '2026-03-31', isCompleted: true, completedAt: '2026-03-15T00:00:00Z' },
+      { id: 'cp_t2_1_2', name: 'Formulate HW/SW co-design partitioning roadmap compliant with RISC-V Zk', targetDate: '2026-06-30', isCompleted: true, completedAt: '2026-05-12T14:00:00Z' },
+    ],
   },
   {
     id: 'ms_t2_2',
@@ -531,6 +549,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-15T00:00:00Z',
     updatedAt: '2026-08-20T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t2_2_1', name: 'Develop cycle/resource trade-off optimizer for polynomial arithmetic (NTT)', targetDate: '2027-06-30', isCompleted: true, completedAt: '2026-07-15T00:00:00Z' },
+      { id: 'cp_t2_2_2', name: 'Benchmark Keccak/SHA-3 hashing coprocessor throughput on CVA6', targetDate: '2028-06-30', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t2_3',
@@ -544,6 +566,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-15T00:00:00Z',
     updatedAt: '2026-01-15T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t2_3_1', name: 'Implement synthesizable Verilog RTL for ML-KEM polynomial multiplication', targetDate: '2028-06-30', isCompleted: false },
+      { id: 'cp_t2_3_2', name: 'Verify RTL against NIST reference vectors with 100% statement coverage', targetDate: '2028-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t2_4',
@@ -557,6 +583,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-15T00:00:00Z',
     updatedAt: '2026-01-15T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t2_4_1', name: 'Conduct pre-silicon power and EM side-channel simulation on PQC RTL', targetDate: '2029-06-30', isCompleted: false },
+      { id: 'cp_t2_4_2', name: 'Apply algorithmic masking countermeasures and fault detection circuits', targetDate: '2029-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t2_5',
@@ -570,6 +600,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-01-15T00:00:00Z',
     updatedAt: '2026-01-15T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t2_5_1', name: 'Integrate PQC coprocessor AXI bus wrapper into RISC-V SoC top-level', targetDate: '2029-03-31', isCompleted: false },
+      { id: 'cp_t2_5_2', name: 'Validate key encapsulation and digital signature verification on FPGA', targetDate: '2029-06-30', isCompleted: false },
+    ],
   },
 
   // ==================== Working Area T1-3 (Linked to kpi_t1_3) ====================
@@ -586,6 +620,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdAt: '2026-02-01T00:00:00Z',
     updatedAt: '2026-07-29T00:00:00Z',
     completedAt: '2026-07-29T11:00:00Z',
+    checkpoints: [
+      { id: 'cp_t3_1_1', name: 'RTL implementation of lightweight Ascon-128 authenticated cipher core', targetDate: '2026-04-30', isCompleted: true, completedAt: '2026-04-15T00:00:00Z' },
+      { id: 'cp_t3_1_2', name: 'Synthesize and benchmark Ascon hardware architecture on FPGA testbed', targetDate: '2026-06-30', isCompleted: true, completedAt: '2026-07-29T11:00:00Z' },
+    ],
   },
   {
     id: 'ms_t3_2',
@@ -599,6 +637,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-01T00:00:00Z',
     updatedAt: '2026-08-30T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t3_2_1', name: 'Acquire 100,000 physical power traces with ChipWhisperer testbed', targetDate: '2026-12-31', isCompleted: true, completedAt: '2026-08-15T00:00:00Z' },
+      { id: 'cp_t3_2_2', name: 'Run TVLA and DPA leakage statistical assessments on unmasked Ascon', targetDate: '2027-06-30', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t3_3',
@@ -612,6 +654,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-01T00:00:00Z',
     updatedAt: '2026-02-01T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t3_3_1', name: 'Implement 2-share Threshold Implementation (TI) masking for Ascon S-box', targetDate: '2028-03-31', isCompleted: false },
+      { id: 'cp_t3_3_2', name: 'Integrate spatial redundancy and clock jitter fault injection detection', targetDate: '2028-06-30', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t3_4',
@@ -625,6 +671,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-01T00:00:00Z',
     updatedAt: '2026-02-01T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t3_4_1', name: 'Perform high-resolution EM probe scanning on hardened Ascon layout', targetDate: '2029-03-31', isCompleted: false },
+      { id: 'cp_t3_4_2', name: 'Verify zero first-order side-channel leakage across 1M trace runs', targetDate: '2029-06-30', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t3_5',
@@ -638,6 +688,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-01T00:00:00Z',
     updatedAt: '2026-02-01T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t3_5_1', name: 'Deliver unified memory-mapped driver interface for Ascon cryptographic core', targetDate: '2030-06-30', isCompleted: false },
+      { id: 'cp_t3_5_2', name: 'Complete system-level hardware-in-the-loop stress testing on RISC-V SoC', targetDate: '2030-12-31', isCompleted: false },
+    ],
   },
 
   // ==================== Working Area T1-4 (Linked to kpi_t1_4) ====================
@@ -653,6 +707,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-10T00:00:00Z',
     updatedAt: '2026-08-25T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t4_1_1', name: 'Port GyroidOS microkernel architecture to 64-bit CVA6 RISC-V target', targetDate: '2026-09-30', isCompleted: true, completedAt: '2026-08-20T00:00:00Z' },
+      { id: 'cp_t4_1_2', name: 'Validate hardware-enforced memory separation and container isolation', targetDate: '2027-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t4_2',
@@ -666,6 +724,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-10T00:00:00Z',
     updatedAt: '2026-02-10T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t4_2_1', name: 'Specify physical memory protection (PMP) security envelope for containers', targetDate: '2028-06-30', isCompleted: false },
+      { id: 'cp_t4_2_2', name: 'Define hardware security hooks for cryptographic key isolation', targetDate: '2028-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t4_3',
@@ -679,6 +741,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-10T00:00:00Z',
     updatedAt: '2026-02-10T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t4_3_1', name: 'Author kernel driver for high-throughput Ascon symmetric accelerator', targetDate: '2029-06-30', isCompleted: false },
+      { id: 'cp_t4_3_2', name: 'Deliver user-space cryptographic library API for containerized applications', targetDate: '2029-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t4_4',
@@ -692,6 +758,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-10T00:00:00Z',
     updatedAt: '2026-02-10T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t4_4_1', name: 'Implement containerized secure edge gateway stack on GyroidOS', targetDate: '2030-06-30', isCompleted: false },
+      { id: 'cp_t4_4_2', name: 'Execute zero-trust remote attestation workflow in end-to-end demonstrator', targetDate: '2030-12-31', isCompleted: false },
+    ],
   },
 
   // ==================== Working Area T1-5 (Linked to kpi_t1_5) ====================
@@ -708,6 +778,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdAt: '2026-02-15T00:00:00Z',
     updatedAt: '2026-06-10T00:00:00Z',
     completedAt: '2026-06-10T15:30:00Z',
+    checkpoints: [
+      { id: 'cp_t5_1_1', name: 'Configure OpenROAD open-source RTL-to-GDSII flow for SkyWater 130nm PDK', targetDate: '2026-04-30', isCompleted: true, completedAt: '2026-04-10T00:00:00Z' },
+      { id: 'cp_t5_1_2', name: 'Validate automated place-and-route DRC and LVS physical sign-off scripts', targetDate: '2026-06-30', isCompleted: true, completedAt: '2026-06-10T15:30:00Z' },
+    ],
   },
   {
     id: 'ms_t5_2',
@@ -721,6 +795,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-15T00:00:00Z',
     updatedAt: '2026-08-25T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t5_2_1', name: 'Implement pre-silicon power side-channel simulator inside EDA pipeline', targetDate: '2027-06-30', isCompleted: true, completedAt: '2026-08-20T00:00:00Z' },
+      { id: 'cp_t5_2_2', name: 'Verify glitch detection and automated security cell placement flow', targetDate: '2027-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t5_3',
@@ -734,6 +812,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-15T00:00:00Z',
     updatedAt: '2026-02-15T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t5_3_1', name: 'Generate clean GDSII stream file with complete pad frame and I/O cells', targetDate: '2028-06-30', isCompleted: false },
+      { id: 'cp_t5_3_2', name: 'Submit design to open foundry shuttle run for fabrication', targetDate: '2028-12-31', isCompleted: false },
+    ],
   },
   {
     id: 'ms_t5_4',
@@ -747,6 +829,10 @@ export const INITIAL_MILESTONES: Milestone[] = [
     createdBy: 'user_1',
     createdAt: '2026-02-15T00:00:00Z',
     updatedAt: '2026-02-15T00:00:00Z',
+    checkpoints: [
+      { id: 'cp_t5_4_1', name: 'Mount fabricated ASIC dies onto test socket board and verify power rails', targetDate: '2029-06-30', isCompleted: false },
+      { id: 'cp_t5_4_2', name: 'Perform comprehensive post-silicon functional and side-channel evaluation', targetDate: '2029-12-31', isCompleted: false },
+    ],
   },
 ];
 

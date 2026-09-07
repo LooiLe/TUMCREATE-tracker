@@ -1,10 +1,11 @@
-export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'research_assistant';
+export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'research_assistant' | 'intern';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   pi: 'Principal Investigator (PI)',
   research_fellow: 'Research Fellow',
   research_engineer: 'Research Engineer',
   research_assistant: 'Research Assistant',
+  intern: 'Research Intern',
 };
 
 export type AvailabilityStatus = 'active' | 'vacation' | 'sick' | 'away' | 'on_leave';
@@ -47,7 +48,6 @@ export interface User {
   availabilityNote?: string;
   returnDate?: string; // YYYY-MM-DD
   avatarUrl?: string;
-  institutionalId?: string;
   title?: string;
   location?: string;
   bio?: string;
@@ -190,6 +190,16 @@ export const MILESTONE_STATUS_CONFIG: Record<MilestoneStatus, { label: string; b
   },
 };
 
+export interface MilestoneCheckpoint {
+  id: string;
+  name: string;
+  description?: string;
+  targetDate?: string; // YYYY-MM-DD
+  isCompleted: boolean;
+  completedAt?: string;
+  completedBy?: string;
+}
+
 export interface Milestone {
   id: string;
   kpiId: string;
@@ -204,6 +214,7 @@ export interface Milestone {
   createdAt: string;
   updatedAt: string;
   completedAt?: string;
+  checkpoints?: MilestoneCheckpoint[];
 }
 
 export interface CalendarCategory {

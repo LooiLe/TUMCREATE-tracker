@@ -11,6 +11,7 @@ import {
   KPIStatus,
   Milestone,
   MilestoneStatus,
+  MilestoneCheckpoint,
   CalendarCategory,
   CalendarEvent,
   Question,
@@ -102,6 +103,11 @@ interface StoreContextType {
   updateMilestone: (id: string, partial: Partial<Milestone>) => void;
   toggleMilestoneComplete: (id: string) => void;
   deleteMilestone: (id: string) => void;
+  addMilestoneCheckpoint: (milestoneId: string, data: { name: string; description?: string; targetDate?: string }) => void;
+  updateMilestoneCheckpoint: (milestoneId: string, checkpointId: string, partial: Partial<MilestoneCheckpoint>) => void;
+  deleteMilestoneCheckpoint: (milestoneId: string, checkpointId: string) => void;
+  toggleMilestoneCheckpoint: (milestoneId: string, checkpointId: string) => void;
+  getIndividualKPIProgress: (milestoneId: string) => { percentage: number; totalCheckpoints: number; completedCheckpoints: number; status: MilestoneStatus };
   getKPIProgress: (kpiId: string) => { percentage: number; total: number; completed: number; status: KPIStatus };
 
   calendarCategories: CalendarCategory[];
@@ -175,10 +181,17 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           const missing = INITIAL_USERS.filter((iu) => !parsed.some((p) => p.id === iu.id));
           const merged = [...parsed, ...missing].map((u) => {
             const init = INITIAL_USERS.find((iu) => iu.id === u.id);
+            let updated = { ...u };
             if (init && !u.primaryWorkingAreaId && init.primaryWorkingAreaId) {
-              return { ...u, primaryWorkingAreaId: init.primaryWorkingAreaId };
+              updated.primaryWorkingAreaId = init.primaryWorkingAreaId;
             }
-            return u;
+            if (init && u.isResigned === undefined && init.isResigned !== undefined) {
+              updated.isResigned = init.isResigned;
+              updated.resignedDate = init.resignedDate;
+              updated.resignationReason = init.resignationReason;
+              updated.contributionsSummary = init.contributionsSummary;
+            }
+            return updated;
           });
           return merged;
         } catch (e) { console.error(e); }
@@ -282,7 +295,15 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           if (parsed.some((m) => m.id === 'ms_1' || m.name?.includes('Sensor Rig') || m.name?.includes('CETRAN') || m.name?.includes('T1-WP') || m.ownerId)) {
             return INITIAL_MILESTONES;
           }
-          return parsed;
+          // Merge checkpoints if missing from saved cache
+          const merged = parsed.map((m) => {
+            const init = INITIAL_MILESTONES.find((im) => im.id === m.id);
+            if (init && (!m.checkpoints || m.checkpoints.length === 0)) {
+              return { ...m, checkpoints: init.checkpoints };
+            }
+            return m;
+          });
+          return merged;
         } catch (e) { console.error(e); }
       }
     }
@@ -559,6 +580,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const addUser = (user: User) => {
     setUsers((prev) => [...prev, user]);
+    apiPost('/api/users', user);
     logAudit({ action: 'created_user', targetType: 'user', targetId: user.id, details: `Registered ${user.email}` });
   };
 
@@ -1063,9 +1085,15 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const target = milestones.find((m) => m.id === id);
     if (!target) return;
     const isNowCompleted = target.status !== 'completed';
+    const updatedCheckpoints = (target.checkpoints || []).map((cp) => ({
+      ...cp,
+      isCompleted: isNowCompleted,
+      completedAt: isNowCompleted ? new Date().toISOString() : undefined,
+    }));
     updateMilestone(id, {
       status: isNowCompleted ? 'completed' : 'in_progress',
       completedAt: isNowCompleted ? new Date().toISOString() : undefined,
+      checkpoints: updatedCheckpoints.length > 0 ? updatedCheckpoints : undefined,
     });
   };
 
@@ -1075,24 +1103,134 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     logAudit({ action: 'deleted_milestone', targetType: 'milestone', targetId: id, details: `Deleted milestone ${id}` });
   };
 
+  // Milestone Checkpoints CRUD
+  const addMilestoneCheckpoint = (
+    milestoneId: string,
+    data: { name: string; description?: string; targetDate?: string }
+  ) => {
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target) return;
+    const newCp: MilestoneCheckpoint = {
+      id: `cp_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      name: data.name.trim(),
+      description: data.description?.trim() || undefined,
+      targetDate: data.targetDate || undefined,
+      isCompleted: false,
+    };
+    const updatedCheckpoints = [...(target.checkpoints || []), newCp];
+    updateMilestone(milestoneId, { checkpoints: updatedCheckpoints });
+    logAudit({
+      action: 'created_milestone_checkpoint',
+      targetType: 'milestone',
+      targetId: milestoneId,
+      details: `Added checkpoint "${newCp.name}" to KPI`,
+    });
+  };
+
+  const updateMilestoneCheckpoint = (
+    milestoneId: string,
+    checkpointId: string,
+    partial: Partial<MilestoneCheckpoint>
+  ) => {
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target || !target.checkpoints) return;
+    const updatedCheckpoints = target.checkpoints.map((cp) =>
+      cp.id === checkpointId ? { ...cp, ...partial } : cp
+    );
+    updateMilestone(milestoneId, { checkpoints: updatedCheckpoints });
+  };
+
+  const deleteMilestoneCheckpoint = (milestoneId: string, checkpointId: string) => {
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target || !target.checkpoints) return;
+    const updatedCheckpoints = target.checkpoints.filter((cp) => cp.id !== checkpointId);
+    updateMilestone(milestoneId, { checkpoints: updatedCheckpoints });
+    logAudit({
+      action: 'deleted_milestone_checkpoint',
+      targetType: 'milestone',
+      targetId: milestoneId,
+      details: `Deleted checkpoint ${checkpointId} from KPI`,
+    });
+  };
+
+  const toggleMilestoneCheckpoint = (milestoneId: string, checkpointId: string) => {
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target || !target.checkpoints) return;
+    const updatedCheckpoints = target.checkpoints.map((cp) => {
+      if (cp.id !== checkpointId) return cp;
+      const isNowCompleted = !cp.isCompleted;
+      return {
+        ...cp,
+        isCompleted: isNowCompleted,
+        completedAt: isNowCompleted ? new Date().toISOString() : undefined,
+        completedBy: isNowCompleted ? currentUser?.id : undefined,
+      };
+    });
+
+    const allDone = updatedCheckpoints.length > 0 && updatedCheckpoints.every((cp) => cp.isCompleted);
+    const anyDone = updatedCheckpoints.some((cp) => cp.isCompleted);
+
+    updateMilestone(milestoneId, {
+      checkpoints: updatedCheckpoints,
+      status: allDone ? 'completed' : (anyDone ? 'in_progress' : target.status),
+      completedAt: allDone ? new Date().toISOString() : undefined,
+    });
+  };
+
+  const getIndividualKPIProgress = (milestoneId: string) => {
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target) {
+      return { percentage: 0, totalCheckpoints: 0, completedCheckpoints: 0, status: 'upcoming' as MilestoneStatus };
+    }
+    const cps = target.checkpoints || [];
+    if (cps.length === 0) {
+      const isDone = target.status === 'completed';
+      return {
+        percentage: isDone ? 100 : (target.status === 'in_progress' ? 50 : 0),
+        totalCheckpoints: 0,
+        completedCheckpoints: 0,
+        status: target.status,
+      };
+    }
+    const completed = cps.filter((c) => c.isCompleted).length;
+    const percentage = Math.round((completed / cps.length) * 100);
+    let status: MilestoneStatus = target.status;
+    if (percentage === 100) {
+      status = 'completed';
+    } else if (completed > 0) {
+      status = 'in_progress';
+    }
+    return { percentage, totalCheckpoints: cps.length, completedCheckpoints: completed, status };
+  };
+
   const getKPIProgress = (kpiId: string) => {
     const linked = milestones.filter((m) => m.kpiId === kpiId);
     if (linked.length === 0) {
       return { percentage: 0, total: 0, completed: 0, status: 'not_started' as KPIStatus };
     }
-    const completed = linked.filter((m) => m.status === 'completed').length;
-    const percentage = Math.round((completed / linked.length) * 100);
+
+    let totalScore = 0;
+    let completedKpis = 0;
+    linked.forEach((m) => {
+      const kpiProg = getIndividualKPIProgress(m.id);
+      totalScore += kpiProg.percentage;
+      if (kpiProg.percentage === 100 || m.status === 'completed') {
+        completedKpis += 1;
+      }
+    });
+
+    const percentage = Math.round(totalScore / linked.length);
 
     let status: KPIStatus = 'on_track';
     if (percentage === 100) {
       status = 'completed';
     } else if (linked.some((m) => m.status === 'blocked')) {
       status = 'at_risk';
-    } else if (completed === 0) {
+    } else if (percentage === 0 && completedKpis === 0) {
       status = 'not_started';
     }
 
-    return { percentage, total: linked.length, completed, status };
+    return { percentage, total: linked.length, completed: completedKpis, status };
   };
 
   // Calendar
@@ -1433,6 +1571,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         updateMilestone,
         toggleMilestoneComplete,
         deleteMilestone,
+        addMilestoneCheckpoint,
+        updateMilestoneCheckpoint,
+        deleteMilestoneCheckpoint,
+        toggleMilestoneCheckpoint,
+        getIndividualKPIProgress,
 
         calendarCategories,
         createCalendarCategory,

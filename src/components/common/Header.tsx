@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
@@ -30,9 +30,10 @@ import {
   Upload,
   Trash2,
   UserCog,
-  Smile
+  Smile,
+  Layers
 } from 'lucide-react';
-import { AVAILABILITY_LABELS, AvailabilityStatus, ROLE_LABELS } from '@/types';
+import { AVAILABILITY_LABELS, AvailabilityStatus, ROLE_LABELS, UserRole } from '@/types';
 
 const AVATAR_PRESETS = [
   { label: 'Executive / PI', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=250&auto=format&fit=crop&q=80' },
@@ -58,6 +59,7 @@ export function Header() {
     resetToDefaults, 
     exportActionsCSV, 
     exportWorkspaceJSON,
+    workingAreas,
     notifications,
     unreadNotificationsCount,
     markNotificationRead,
@@ -80,17 +82,21 @@ export function Header() {
   const [editName, setEditName] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editInstitutionalId, setEditInstitutionalId] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('intern');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
+  const [editWorkingAreaId, setEditWorkingAreaId] = useState('');
   const [isSavedToast, setIsSavedToast] = useState(false);
+  const [isOnboarding, setIsOnboarding] = useState(false);
 
   const openProfileModal = () => {
     if (!currentUser) return;
     setEditName(currentUser.name || '');
     setEditTitle(currentUser.title || '');
     setEditEmail(currentUser.email || '');
-    setEditInstitutionalId(currentUser.institutionalId || '');
+    setEditRole(currentUser.role || 'intern');
     setEditAvatarUrl(currentUser.avatarUrl || '');
+    setEditWorkingAreaId(currentUser.primaryWorkingAreaId || '');
+    setIsOnboarding(false);
     setShowPersonaMenu(false);
     setShowProfileModal(true);
   };
@@ -119,15 +125,35 @@ export function Header() {
       name: editName.trim() || currentUser.name,
       title: editTitle.trim() || undefined,
       email: editEmail.trim() || currentUser.email,
-      institutionalId: editInstitutionalId.trim() || undefined,
+      role: editRole,
       avatarUrl: editAvatarUrl.trim() || undefined,
+      primaryWorkingAreaId: editWorkingAreaId || undefined,
     });
     setIsSavedToast(true);
     setTimeout(() => {
       setIsSavedToast(false);
       setShowProfileModal(false);
+      setIsOnboarding(false);
     }, 600);
   };
+
+  // Automatically open "Edit Profile / Complete Details" popup when newly registered
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const shouldOpen = localStorage.getItem('tumcreate_open_profile_onboarding') === 'true';
+    if (shouldOpen && currentUser) {
+      localStorage.removeItem('tumcreate_open_profile_onboarding');
+      setEditName(currentUser.name || '');
+      setEditTitle(currentUser.title || (currentUser.role === 'intern' ? 'Research Intern' : 'Research Associate'));
+      setEditEmail(currentUser.email || '');
+      setEditRole(currentUser.role || 'intern');
+      setEditAvatarUrl(currentUser.avatarUrl || '');
+      setEditWorkingAreaId(currentUser.primaryWorkingAreaId || '');
+      setIsOnboarding(true);
+      setShowPersonaMenu(false);
+      setShowProfileModal(true);
+    }
+  }, [currentUser]);
 
   const navItems = [
     { label: 'Actions', href: '/', icon: CheckSquare },
@@ -615,20 +641,38 @@ export function Header() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">
-                    Edit Profile & Information
+                    {isOnboarding ? 'Complete Your Profile' : 'Edit Profile & Information'}
                   </h3>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Customize your name, institutional details, and profile photo.
+                    {isOnboarding 
+                      ? 'Welcome to TUMCREATE Progress! Set your role, title, and profile picture.' 
+                      : 'Customize your name, role, title, and profile photo.'}
                   </p>
                 </div>
               </div>
               <button
-                onClick={() => setShowProfileModal(false)}
-                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                onClick={() => {
+                  setShowProfileModal(false);
+                  setIsOnboarding(false);
+                }}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               >
                 ✕
               </button>
             </div>
+
+            {/* Onboarding Welcome Banner */}
+            {isOnboarding && (
+              <div className="p-3 mb-4 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <div className="font-bold text-blue-900 dark:text-blue-100">Welcome to TUMCREATE Progress! 🎉</div>
+                  <div className="text-blue-700 dark:text-blue-300 text-[11px] mt-0.5">
+                    Your institutional account is verified. Confirm your system role and profile details to get started.
+                  </div>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleSaveProfile} className="space-y-4">
               {/* Avatar Section */}
@@ -751,26 +795,35 @@ export function Header() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      System Role
+                    </label>
+                    <select
+                      value={editRole}
+                      onChange={(e) => {
+                        const newRole = e.target.value as UserRole;
+                        setEditRole(newRole);
+                        if (!editTitle || editTitle === 'Research Associate' || editTitle === 'Research Intern' || editTitle === 'Research Assistant') {
+                          setEditTitle(ROLE_LABELS[newRole] || 'Researcher');
+                        }
+                      }}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="pi">Principal Investigator (PI)</option>
+                      <option value="research_fellow">Research Fellow</option>
+                      <option value="research_engineer">Research Engineer</option>
+                      <option value="research_assistant">Research Assistant</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                       Job Title / Designation
                     </label>
                     <input
                       type="text"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      placeholder="e.g. Principal Investigator"
-                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Institutional ID
-                    </label>
-                    <input
-                      type="text"
-                      value={editInstitutionalId}
-                      onChange={(e) => setEditInstitutionalId(e.target.value)}
-                      placeholder="e.g. TUM-PI-001"
+                      placeholder="e.g. Research Intern"
                       className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
@@ -789,13 +842,37 @@ export function Header() {
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    <span className="flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>Assigned Working Area / Research Track</span>
+                    </span>
+                  </label>
+                  <select
+                    value={editWorkingAreaId}
+                    onChange={(e) => setEditWorkingAreaId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">-- Cross-Track / General Leadership --</option>
+                    {workingAreas.map((w, idx) => (
+                      <option key={w.id} value={w.id}>
+                        Track {idx + 1}: {w.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-zinc-400 mt-1">
+                    Groups your profile under your primary research track for KPI milestones and deliverable filtering.
+                  </p>
+                </div>
               </div>
 
               {/* Info Note */}
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 rounded-lg p-2.5 flex items-start gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
                 <span>
-                  Updates to your profile picture and details will sync in real time across all Actions, KPIs, Calendar events, Questions, and the Members directory.
+                  Updates to your profile and details sync in real time across all Actions, KPIs, Calendar events, Questions, and the Members directory.
                 </span>
               </div>
 
@@ -803,10 +880,13 @@ export function Header() {
               <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
                 <button
                   type="button"
-                  onClick={() => setShowProfileModal(false)}
+                  onClick={() => {
+                    setShowProfileModal(false);
+                    setIsOnboarding(false);
+                  }}
                   className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
                 >
-                  Cancel
+                  {isOnboarding ? 'Skip for Now' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
@@ -823,7 +903,7 @@ export function Header() {
                       <span>Changes Saved!</span>
                     </>
                   ) : (
-                    <span>Save Profile Changes</span>
+                    <span>{isOnboarding ? 'Complete Profile & Get Started' : 'Save Profile Changes'}</span>
                   )}
                 </button>
               </div>

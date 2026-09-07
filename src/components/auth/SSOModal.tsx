@@ -31,7 +31,7 @@ interface SSOModalProps {
 }
 
 export function SSOModal({ isOpen, onClose }: SSOModalProps) {
-  const { users, currentUser, setCurrentUser, addUser, logAudit } = useStore();
+  const { users, currentUser, setCurrentUser, addUser, logAudit, workingAreas } = useStore();
   const [activeTab, setActiveTab] = useState<'verify_signin' | 'register'>('verify_signin');
 
   // Step state for Sign-In tab: 'email' | 'verify' | 'password'
@@ -51,12 +51,12 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [name, setName] = useState('');
-  const [institutionalId, setInstitutionalId] = useState('');
   const [role, setRole] = useState<UserRole>('research_fellow');
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('CREATE Tower, Level 10');
   const [bio, setBio] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
+  const [primaryWorkingAreaId, setPrimaryWorkingAreaId] = useState('');
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
   if (!isOpen) return null;
 
   // --- Sign In Flow Handlers ---
-  const handleSendSignInCode = (e: React.FormEvent) => {
+  const handleSendSignInCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -84,37 +84,61 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
     const found = users.find(u => u.email.toLowerCase() === cleanEmail);
     setIdentifiedUser(found || null);
 
-    const code = generateVerificationCode();
-    setActiveCode(code);
-    setSignInCode('');
-    setSignInStep('verify');
-    setSuccessMsg(`Verification code sent to ${cleanEmail}`);
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || 'Failed to dispatch verification code.');
+        return;
+      }
+      setActiveCode(data.devCode || '');
+      setSignInCode('');
+      setSignInStep('verify');
+      setSuccessMsg(data.message || `Verification code sent to ${cleanEmail}`);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Network error sending verification code.');
+    }
   };
 
-  const handleVerifySignInCode = (e: React.FormEvent) => {
+  const handleVerifySignInCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (signInCode.trim().length !== 6) {
+    const cleanCode = signInCode.trim();
+    if (cleanCode.length !== 6) {
       setErrorMsg('Please enter the complete 6-digit code.');
       return;
     }
 
-    if (signInCode.trim() !== activeCode && signInCode.trim() !== '123456') {
-      setErrorMsg('Invalid verification code.');
-      return;
-    }
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: signInEmail.trim().toLowerCase(), code: cleanCode }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || 'Invalid verification code.');
+        return;
+      }
 
-    if (identifiedUser) {
-      setSignInStep('password');
-      setSuccessMsg('Email verified. Please enter password.');
-    } else {
-      // If user doesn't exist yet, seamlessly redirect to registration tab with verified email
-      setRegEmail(signInEmail);
-      setActiveRegCode(activeCode);
-      setRegStep('profile');
-      setActiveTab('register');
-      setSuccessMsg('Email verified! Complete your profile details below.');
+      if (identifiedUser) {
+        setSignInStep('password');
+        setSuccessMsg('Email verified. Please enter password.');
+      } else {
+        // If user doesn't exist yet, seamlessly redirect to registration tab with verified email
+        setRegEmail(signInEmail);
+        setActiveRegCode(cleanCode);
+        setRegStep('profile');
+        setActiveTab('register');
+        setSuccessMsg('Email verified! Complete your profile details below.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Error communicating with verification service.');
     }
   };
 
@@ -144,7 +168,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
   };
 
   // --- Registration Flow Handlers ---
-  const handleSendRegCode = (e: React.FormEvent) => {
+  const handleSendRegCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -166,30 +190,55 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       return;
     }
 
-    const code = generateVerificationCode();
-    setActiveRegCode(code);
-    setRegCode('');
-    setRegStep('verify');
-    setSuccessMsg(`Verification code sent to ${cleanEmail}`);
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || 'Failed to dispatch verification code.');
+        return;
+      }
+      setActiveRegCode(data.devCode || '');
+      setRegCode('');
+      setRegStep('verify');
+      setSuccessMsg(data.message || `Verification code sent to ${cleanEmail}`);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Network error sending verification code.');
+    }
   };
 
-  const handleVerifyRegCode = (e: React.FormEvent) => {
+  const handleVerifyRegCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (regCode.trim().length !== 6) {
+    const cleanCode = regCode.trim();
+    if (cleanCode.length !== 6) {
       setErrorMsg('Please enter the 6-digit code.');
       return;
     }
 
-    if (regCode.trim() !== activeRegCode && regCode.trim() !== '123456') {
-      setErrorMsg('Invalid verification code.');
-      return;
-    }
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: regEmail.trim().toLowerCase(), code: cleanCode }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || 'Invalid verification code.');
+        return;
+      }
 
-    setRegStep('profile');
-    setSuccessMsg('Email verified! Set your password and complete profile details.');
+      setRegStep('profile');
+      setSuccessMsg('Email verified! Set your password and complete profile details.');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Error communicating with verification service.');
+    }
   };
+
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,8 +254,8 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       return;
     }
 
-    if (!name.trim() || !regEmail.trim() || !institutionalId.trim()) {
-      setErrorMsg('Please fill in Name, Institutional Email, and Institutional ID.');
+    if (!name.trim() || !regEmail.trim()) {
+      setErrorMsg('Please fill in Name and Institutional Email.');
       return;
     }
 
@@ -219,13 +268,13 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       id: `user-${Date.now().toString().slice(-4)}`,
       name: name.trim(),
       email: regEmail.trim().toLowerCase(),
-      institutionalId: institutionalId.trim(),
       role,
       availabilityStatus: 'active',
       title: title.trim() || 'Research Associate',
       location: location.trim(),
       bio: bio.trim() || 'TUMCREATE Researcher contributing to interdisciplinary research initiatives.',
       skills: skills.length > 0 ? skills : ['Interdisciplinary Research', 'TUMCREATE Initiatives'],
+      primaryWorkingAreaId: primaryWorkingAreaId || undefined,
       avatarUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`
     };
 
@@ -619,7 +668,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
 
                   {/* Profile Fields */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
+                    <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
                         Full Name *
                       </label>
@@ -633,20 +682,6 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Institutional ID *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. TUM-7821"
-                        value={institutionalId}
-                        onChange={(e) => setInstitutionalId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-mono"
-                      />
-                    </div>
-
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
                         System Role
@@ -656,11 +691,10 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
                         onChange={(e) => setRole(e.target.value as UserRole)}
                         className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                       >
-                        <option value="pi">PI (Principal Investigator)</option>
+                        <option value="pi">Principal Investigator (PI)</option>
                         <option value="research_fellow">Research Fellow</option>
                         <option value="research_engineer">Research Engineer</option>
-                        <option value="intern">Intern</option>
-                        <option value="admin">Administrator</option>
+                        <option value="research_assistant">Research Assistant</option>
                       </select>
                     </div>
                   </div>
@@ -676,6 +710,24 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
                       onChange={(e) => setTitle(e.target.value)}
                       className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Assigned Working Area / Research Track
+                    </label>
+                    <select
+                      value={primaryWorkingAreaId}
+                      onChange={(e) => setPrimaryWorkingAreaId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
+                    >
+                      <option value="">-- Cross-Track / General Leadership --</option>
+                      {workingAreas.map((w, idx) => (
+                        <option key={w.id} value={w.id}>
+                          Track {idx + 1}: {w.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>

@@ -13,6 +13,7 @@ async function main() {
     `ALTER TABLE "actions" ADD COLUMN IF NOT EXISTS "completion_comment" TEXT;`,
     `ALTER TABLE "actions" ADD COLUMN IF NOT EXISTS "completion_output" TEXT;`,
     `ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "schedule" TEXT;`,
+    `ALTER TABLE "milestones" ADD COLUMN IF NOT EXISTS "checkpoints" TEXT;`,
   ];
 
   for (const stmt of statements) {

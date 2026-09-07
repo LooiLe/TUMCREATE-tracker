@@ -25,7 +25,8 @@ import {
   EyeOff,
   UserPlus,
   LogIn,
-  BadgeCheck
+  BadgeCheck,
+  Loader2
 } from 'lucide-react';
 
 type AuthMode = 'login' | 'signup';
@@ -47,10 +48,9 @@ export default function LoginPage() {
   // --- SIGN UP STATES ---
   const [signUpStep, setSignUpStep] = useState<SignUpStep>('details');
   const [signUpName, setSignUpName] = useState('');
-  const [signUpInstId, setSignUpInstId] = useState('');
   const [signUpEmail, setSignUpEmail] = useState('');
-  const [signUpRole, setSignUpRole] = useState<UserRole>('research_fellow');
-  const [signUpTitle, setSignUpTitle] = useState('Research Associate');
+  const [signUpRole, setSignUpRole] = useState<UserRole>('pi');
+  const [signUpTitle, setSignUpTitle] = useState('Principal Investigator');
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpConfirmPassword, setSignUpConfirmPassword] = useState('');
   const [showSignUpPassword, setShowSignUpPassword] = useState(false);
@@ -59,6 +59,20 @@ export default function LoginPage() {
   const [verificationCode, setVerificationCode] = useState('');
   const [activeCode, setActiveCode] = useState('');
   const [isResending, setIsResending] = useState(false);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [isSimulated, setIsSimulated] = useState(false);
+
+  // Cooldown countdown timer
+  React.useEffect(() => {
+    if (cooldown <= 0) return;
+    const interval = setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [cooldown]);
+
 
   // General Notification States
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -136,13 +150,13 @@ export default function LoginPage() {
   // ==========================================
   // 2. SIGN UP STEP 1: Details & Send OTP
   // ==========================================
-  const handleSignUpDetailsSubmit = (e: React.FormEvent) => {
+  const handleSignUpDetailsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
     const cleanEmail = signUpEmail.trim().toLowerCase();
-    if (!signUpName.trim() || !signUpInstId.trim() || !cleanEmail) {
+    if (!signUpName.trim() || !cleanEmail) {
       setErrorMessage('Please fill in all required profile fields.');
       return;
     }
@@ -172,29 +186,81 @@ export default function LoginPage() {
       return;
     }
 
-    // Generate 6-digit OTP code for Sign Up
-    const code = generateVerificationCode();
-    setActiveCode(code);
-    setVerificationCode('');
-    setSignUpStep('otp');
-    setSuccessMessage(`A 6-digit OTP verification code has been dispatched to ${cleanEmail}`);
+    setIsSendingOtp(true);
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || 'Failed to dispatch verification code.');
+        setIsSendingOtp(false);
+        return;
+      }
+
+      setIsSimulated(!!data.simulated);
+      if (data.devCode) {
+        setActiveCode(data.devCode);
+      } else {
+        setActiveCode('');
+      }
+
+      setVerificationCode('');
+      setSignUpStep('otp');
+      setCooldown(60);
+      setSuccessMessage(data.message || `A 6-digit verification code has been dispatched to ${cleanEmail}`);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Network error sending verification code.');
+    } finally {
+      setIsSendingOtp(false);
+    }
   };
 
   // Resend OTP code
-  const handleResendOTP = () => {
+  const handleResendOTP = async () => {
+    if (cooldown > 0 || isResending) return;
     setIsResending(true);
-    const code = generateVerificationCode();
-    setActiveCode(code);
-    setVerificationCode('');
     setErrorMessage(null);
-    setSuccessMessage(`New verification code sent to ${signUpEmail}`);
-    setTimeout(() => setIsResending(false), 500);
+    setSuccessMessage(null);
+
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: signUpEmail.trim().toLowerCase() }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || 'Failed to resend code.');
+        setIsResending(false);
+        return;
+      }
+
+      setIsSimulated(!!data.simulated);
+      if (data.devCode) {
+        setActiveCode(data.devCode);
+      } else {
+        setActiveCode('');
+      }
+
+      setVerificationCode('');
+      setCooldown(60);
+      setSuccessMessage(data.message || `New verification code sent to ${signUpEmail}`);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Network error requesting new code.');
+    } finally {
+      setIsResending(false);
+    }
   };
 
   // ==========================================
   // 3. SIGN UP STEP 2: Verify OTP & Create Account
   // ==========================================
-  const handleVerifyOTPSubmit = (e: React.FormEvent) => {
+  const handleVerifyOTPSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -204,41 +270,84 @@ export default function LoginPage() {
       return;
     }
 
-    if (cleanCode !== activeCode && cleanCode !== '123456') {
-      setErrorMessage('Invalid verification code. Please check your email or use the auto-fill helper.');
-      return;
+    setIsVerifyingOtp(true);
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: signUpEmail.trim().toLowerCase(),
+          code: cleanCode,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || 'Invalid verification code. Please check and try again.');
+        setIsVerifyingOtp(false);
+        return;
+      }
+
+      // Determine title and role
+      const roleDefaultTitles: Record<string, string> = {
+        pi: 'Principal Investigator (PI)',
+        research_fellow: 'Research Fellow',
+        research_engineer: 'Research Engineer',
+        research_assistant: 'Research Assistant',
+      };
+      const userTitle = roleDefaultTitles[signUpRole] || (signUpTitle.trim() || 'Researcher');
+
+      const newUser: User = {
+        id: `user-${Date.now().toString().slice(-4)}`,
+        name: signUpName.trim(),
+        email: signUpEmail.trim().toLowerCase(),
+        password: signUpPassword,
+        role: signUpRole,
+        availabilityStatus: 'active',
+        title: userTitle,
+        location: 'CREATE Tower, Level 10',
+        bio: 'TUMCREATE Researcher collaborating on interdisciplinary grant initiatives.',
+        skills: ['Research & Engineering', 'TUMCREATE Initiatives'],
+        avatarUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`
+      };
+
+      // Persist directly to Supabase
+      try {
+        await fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newUser),
+        });
+      } catch (saveErr) {
+        console.error('Failed to immediately save user to Supabase:', saveErr);
+      }
+
+      addUser(newUser);
+      setCurrentUser(newUser);
+
+      // Signal Header to pop up "Edit Details" on the home page for smooth onboarding
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('tumcreate_open_profile_onboarding', 'true');
+      }
+
+      logAudit({
+        action: 'register_signup_otp',
+        targetType: 'user',
+        targetId: newUser.id,
+        details: `Registered account via 6-digit OTP verification (${newUser.email})`
+      });
+
+      setSuccessMessage(`Account verified! Welcome to TUMCREATE Progress, ${newUser.name}!`);
+      setTimeout(() => {
+        router.push('/');
+      }, 700);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Error communicating with verification service.');
+    } finally {
+      setIsVerifyingOtp(false);
     }
-
-    // Create and register new user
-    const newUser: User = {
-      id: `user-${Date.now().toString().slice(-4)}`,
-      name: signUpName.trim(),
-      email: signUpEmail.trim().toLowerCase(),
-      institutionalId: signUpInstId.trim(),
-      password: signUpPassword,
-      role: signUpRole,
-      availabilityStatus: 'active',
-      title: signUpTitle.trim() || 'Research Associate',
-      location: 'CREATE Tower, Level 10',
-      bio: 'TUMCREATE Researcher collaborating on interdisciplinary grant initiatives.',
-      skills: ['Research & Engineering', 'TUMCREATE Initiatives'],
-      avatarUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`
-    };
-
-    addUser(newUser);
-    setCurrentUser(newUser);
-    logAudit({
-      action: 'register_signup_otp',
-      targetType: 'user',
-      targetId: newUser.id,
-      details: `Registered account via 6-digit OTP verification (${newUser.email})`
-    });
-
-    setSuccessMessage(`Account verified! Welcome to TUMCREATE Progress, ${newUser.name}!`);
-    setTimeout(() => {
-      router.push('/');
-    }, 700);
   };
+
 
   return (
     <div className="min-h-[85vh] flex flex-col items-center justify-center px-4 py-10">
@@ -425,34 +534,18 @@ export default function LoginPage() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Full Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. Dr. Felix Meier"
-                        value={signUpName}
-                        onChange={(e) => setSignUpName(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Institutional ID *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. TUM-7821"
-                        value={signUpInstId}
-                        onChange={(e) => setSignUpInstId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-mono"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Dr. Felix Meier"
+                      value={signUpName}
+                      onChange={(e) => setSignUpName(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
+                    />
                   </div>
 
                   <div>
@@ -481,11 +574,10 @@ export default function LoginPage() {
                       onChange={(e) => setSignUpRole(e.target.value as UserRole)}
                       className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                     >
-                      <option value="pi">PI (Principal Investigator)</option>
+                      <option value="pi">Principal Investigator (PI)</option>
                       <option value="research_fellow">Research Fellow</option>
                       <option value="research_engineer">Research Engineer</option>
-                      <option value="intern">Intern</option>
-                      <option value="admin">Administrator</option>
+                      <option value="research_assistant">Research Assistant</option>
                     </select>
                   </div>
 
@@ -520,10 +612,20 @@ export default function LoginPage() {
 
                   <button
                     type="submit"
-                    className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+                    disabled={isSendingOtp}
+                    className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:cursor-not-allowed"
                   >
-                    <span>Send 6-Digit OTP Verification</span>
-                    <ArrowRight className="w-4 h-4" />
+                    {isSendingOtp ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Sending Verification Code...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Send 6-Digit OTP Verification</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
 
                   <div className="text-center pt-1">
@@ -557,15 +659,15 @@ export default function LoginPage() {
 
                   {/* Dev / Production Demo Auto-Fill Banner */}
                   {activeCode && (
-                    <div className="p-3 bg-blue-50 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-800 text-xs flex items-center justify-between">
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800 text-xs flex items-center justify-between">
                       <div className="space-y-0.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">⚡ Test Code (Zero-Domain Preview)</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">⚡ Test Code (SMTP Simulated Mode)</span>
                         <div className="text-blue-900 dark:text-blue-200 font-mono font-bold text-sm tracking-widest">{activeCode}</div>
                       </div>
                       <button
                         type="button"
                         onClick={() => setVerificationCode(activeCode)}
-                        className="px-2.5 py-1 text-[11px] font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer shadow-2xs"
+                        className="px-2.5 py-1 text-[11px] font-bold bg-amber-600 text-white rounded-lg hover:bg-amber-700 cursor-pointer shadow-2xs"
                       >
                         Auto-Fill Code
                       </button>
@@ -580,7 +682,7 @@ export default function LoginPage() {
                       type="text"
                       required
                       maxLength={6}
-                      placeholder="6-digit code (e.g. 123456)"
+                      placeholder="6-digit code"
                       value={verificationCode}
                       onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
                       className="w-full px-4 py-3 text-center text-lg tracking-[0.35em] font-mono font-bold rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -590,10 +692,20 @@ export default function LoginPage() {
 
                   <button
                     type="submit"
-                    className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isVerifyingOtp}
+                    className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                   >
-                    <BadgeCheck className="w-4 h-4" />
-                    <span>Verify Code & Complete Sign Up</span>
+                    {isVerifyingOtp ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Verifying Code...</span>
+                      </>
+                    ) : (
+                      <>
+                        <BadgeCheck className="w-4 h-4" />
+                        <span>Verify Code & Complete Sign Up</span>
+                      </>
+                    )}
                   </button>
 
                   <div className="flex items-center justify-between text-xs pt-1">
@@ -611,11 +723,11 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={handleResendOTP}
-                      disabled={isResending}
-                      className="text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      disabled={isResending || cooldown > 0}
+                      className="text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
                     >
                       <RefreshCw className={`w-3 h-3 ${isResending ? 'animate-spin' : ''}`} />
-                      <span>Resend OTP</span>
+                      <span>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}</span>
                     </button>
                   </div>
                 </form>
@@ -660,7 +772,7 @@ export default function LoginPage() {
                   />
                   <div className="min-w-0 flex-1 truncate">
                     <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">{u.name}</div>
-                    <div className="text-[10px] text-zinc-500 capitalize truncate">{u.role.replace('_', ' ')} • {u.institutionalId}</div>
+                    <div className="text-[10px] text-zinc-500 capitalize truncate">{u.role.replace('_', ' ')}</div>
                   </div>
                 </button>
               ))}

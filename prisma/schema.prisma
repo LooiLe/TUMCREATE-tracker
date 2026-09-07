@@ -16,6 +16,7 @@ enum UserRole {
   research_fellow
   research_engineer
   research_assistant
+  intern
 }
 
 enum AvailabilityStatus {
@@ -179,6 +180,7 @@ model Milestone {
   schedule      String?
   targetDate    String?         @map("target_date")
   status        MilestoneStatus @default(upcoming)
+  checkpoints   String?         @map("checkpoints")
   createdBy     String          @map("created_by")
   createdAt     DateTime        @default(now()) @map("created_at")
   updatedAt     DateTime        @updatedAt @map("updated_at")
@@ -306,4 +308,18 @@ model AuditLog {
 
   @@map("audit_log")
 }
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  email     String
+  code      String
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("otp_codes")
+}
+
 
