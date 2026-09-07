@@ -368,8 +368,8 @@ export const INITIAL_ACTIONS: ActionItem[] = [
 export const INITIAL_KPIS: KPI[] = [
   {
     id: 'kpi_t1_1',
-    name: 'Open & Verifiable Secure RISC-V Platform Architecture (T1-1)',
-    description: 'Establish an open-source 64-bit CVA6 RISC-V platform with a 32-bit secure element, regression test environment, SystemC/FPGA virtual prototyping, and board bring-up for FIDO2 token deployment.',
+    name: 'Design of an open and verifiable secure platform based on RISC-V processors',
+    description: 'Open-source 64-bit CVA6 platform, 32-bit secure element, PUF key storage, virtual prototyping, and FIDO2 token integration',
     targetOutcome: 'Full RTL platform verified with automated regression testsuite, SystemC & FPGA virtual prototypes, and hardware-in-the-loop bring-up supporting secure boot.',
     unit: 'Deliverables & Prototypes',
     ownerId: 'user_1',
@@ -380,8 +380,8 @@ export const INITIAL_KPIS: KPI[] = [
   },
   {
     id: 'kpi_t1_2',
-    name: 'PQC Accelerators & Hardware/Software Co-Design Space Exploration (T1-2)',
-    description: 'Develop design space exploration methodologies and high-coverage open-source hardware accelerators for NIST post-quantum cryptography standards (ML-KEM/Kyber, ML-DSA/Dilithium) on RISC-V.',
+    name: 'Design Space Exploration and Design for PQC accelerators',
+    description: 'Exploration of tightly/loosely coupled HW/SW co-design, distributed cryptographic primitives, and SCA/fault hardening for NIST PQC schemes',
     targetOutcome: 'Design space exploration optimization framework, validated RTL coprocessors for NTT/sampling/hashing primitives, and SCA/fault-hardened PQC engines.',
     unit: 'Accelerators & Benchmarks',
     ownerId: 'user_2',
@@ -392,8 +392,8 @@ export const INITIAL_KPIS: KPI[] = [
   },
   {
     id: 'kpi_t1_3',
-    name: 'Side-Channel & Fault-Hardened Symmetric Cryptographic Accelerators (T1-3)',
-    description: 'Design, analyze, and harden silicon-efficient hardware accelerators for the lightweight authenticated encryption standard Ascon against power/EM side-channel and fault injection attacks.',
+    name: 'Side-channel-resistant symmetric cryptographic accelerators',
+    description: 'Implementation of the lightweight Ascon cipher with architectural and circuit-level countermeasures against power/EM SCA and fault attacks',
     targetOutcome: 'Tape-out-ready Ascon RTL core verified under CPA/DPA and EM leakage models with architectural and circuit-level countermeasures integrated into RISC-V.',
     unit: 'Leakage Verification & RTL Cores',
     ownerId: 'user_2',
@@ -404,8 +404,8 @@ export const INITIAL_KPIS: KPI[] = [
   },
   {
     id: 'kpi_t1_4',
-    name: 'Secure Operating System (GyroidOS) & Trusted Software Stack (T1-4)',
-    description: 'Port Fraunhofer GyroidOS to the CVA6 RISC-V platform, establish container-based security isolation, implement PQC secure boot and remote attestation, and deliver crypto accelerator drivers.',
+    name: 'Secure OS Development',
+    description: 'Porting GyroidOS to CVA6 RISC-V, container-based security isolation, PQC-based secure boot, remote attestation, and accelerator drivers',
     targetOutcome: 'Bootable GyroidOS image on CVA6 with hardware-enforced container separation, PQC secure boot flow, and production drivers for symmetric/PQC cryptographic units.',
     unit: 'OS Images & Driver Releases',
     ownerId: 'user_3',
@@ -416,8 +416,8 @@ export const INITIAL_KPIS: KPI[] = [
   },
   {
     id: 'kpi_t1_5',
-    name: 'Open-Source EDA Flow, Design-for-Security & ASIC Tape-Out (T1-5)',
-    description: 'Implement an end-to-end open-source RTL-to-GDSII flow (OpenROAD/Qflow) incorporating pre-silicon side-channel/fault security analysis, leading to ASIC tape-out and silicon evaluation.',
+    name: 'Chip design with open-source tools in an open process design kit',
+    description: 'Open-source RTL-to-GDSII flow (OpenROAD/Qflow), design-for-security integration, and ASIC tape-out/evaluation on open PDKs (SkyWater/IHP)',
     targetOutcome: 'Clean GDSII layout stream files verified with open PDK (SkyWater 130nm / IHP), pre-silicon security verification, and post-silicon physical evaluation.',
     unit: 'GDSII Streams & Silicon Validations',
     ownerId: 'user_1',

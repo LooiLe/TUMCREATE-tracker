@@ -56,6 +56,7 @@ interface StoreContextType {
   workingAreas: WorkingArea[];
   createWorkingArea: (name: string, description?: string) => void;
   updateWorkingArea: (id: string, name: string, description?: string, isActive?: boolean) => void;
+  deleteWorkingArea: (id: string) => void;
 
   actions: ActionItem[];
   createAction: (data: {
@@ -109,6 +110,8 @@ interface StoreContextType {
   toggleMilestoneCheckpoint: (milestoneId: string, checkpointId: string) => void;
   getIndividualKPIProgress: (milestoneId: string) => { percentage: number; totalCheckpoints: number; completedCheckpoints: number; status: MilestoneStatus };
   getKPIProgress: (kpiId: string) => { percentage: number; total: number; completed: number; status: KPIStatus };
+  reorderMilestone: (workingAreaId: string, sourceMilestoneId: string, targetMilestoneId: string) => void;
+  moveMilestone: (workingAreaId: string, milestoneId: string, direction: 'up' | 'down') => void;
 
   calendarCategories: CalendarCategory[];
   createCalendarCategory: (name: string, colour: string) => CalendarCategory;
@@ -688,8 +691,27 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           : w
       )
     );
+    // Also sync corresponding KPI if one matches by index or ID
+    const waIdx = workingAreas.findIndex((w) => w.id === id);
+    if (waIdx !== -1 && kpis[waIdx]) {
+      updateKPI(kpis[waIdx].id, {
+        name,
+        description: description !== undefined ? description : undefined,
+      });
+    }
     apiPatch(`/api/working-areas/${id}`, { name, description, isActive });
     logAudit({ action: 'updated_working_area', targetType: 'working_area', targetId: id, details: `Updated area ${name}` });
+  };
+
+  const deleteWorkingArea = (id: string) => {
+    const wa = workingAreas.find((w) => w.id === id);
+    const waIdx = workingAreas.findIndex((w) => w.id === id);
+    setWorkingAreas((prev) => prev.filter((w) => w.id !== id));
+    apiDelete(`/api/working-areas/${id}`);
+    if (waIdx !== -1 && kpis[waIdx]) {
+      deleteKPI(kpis[waIdx].id);
+    }
+    logAudit({ action: 'deleted_working_area', targetType: 'working_area', targetId: id, details: `Deleted area ${wa?.name || id}` });
   };
 
   // Actions
@@ -1103,6 +1125,65 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     logAudit({ action: 'deleted_milestone', targetType: 'milestone', targetId: id, details: `Deleted milestone ${id}` });
   };
 
+  const reorderMilestone = (workingAreaId: string, sourceMilestoneId: string, targetMilestoneId: string) => {
+    if (sourceMilestoneId === targetMilestoneId) return;
+    setMilestones((prev) => {
+      const areaMilestones = prev.filter((m) => m.kpiId === workingAreaId);
+      const sourceIdx = areaMilestones.findIndex((m) => m.id === sourceMilestoneId);
+      const targetIdx = areaMilestones.findIndex((m) => m.id === targetMilestoneId);
+      if (sourceIdx === -1 || targetIdx === -1) return prev;
+
+      const reorderedArea = [...areaMilestones];
+      const [moved] = reorderedArea.splice(sourceIdx, 1);
+      reorderedArea.splice(targetIdx, 0, moved);
+
+      let areaPointer = 0;
+      const next = prev.map((m) => {
+        if (m.kpiId === workingAreaId) {
+          return reorderedArea[areaPointer++];
+        }
+        return m;
+      });
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_KEYS.MILESTONES, JSON.stringify(next));
+      }
+      return next;
+    });
+
+    logAudit({
+      action: 'reordered_kpi',
+      targetType: 'milestone',
+      targetId: sourceMilestoneId,
+      details: `Reordered KPI ${sourceMilestoneId} in working area ${workingAreaId}`,
+    });
+  };
+
+  const moveMilestone = (workingAreaId: string, milestoneId: string, direction: 'up' | 'down') => {
+    setMilestones((prev) => {
+      const areaMilestones = prev.filter((m) => m.kpiId === workingAreaId);
+      const idx = areaMilestones.findIndex((m) => m.id === milestoneId);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= areaMilestones.length) return prev;
+
+      const targetMilestone = areaMilestones[targetIdx];
+      const sourceIdxInPrev = prev.findIndex((m) => m.id === milestoneId);
+      const targetIdxInPrev = prev.findIndex((m) => m.id === targetMilestone.id);
+      if (sourceIdxInPrev === -1 || targetIdxInPrev === -1) return prev;
+
+      const next = [...prev];
+      const temp = next[sourceIdxInPrev];
+      next[sourceIdxInPrev] = next[targetIdxInPrev];
+      next[targetIdxInPrev] = temp;
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_KEYS.MILESTONES, JSON.stringify(next));
+      }
+      return next;
+    });
+  };
+
   // Milestone Checkpoints CRUD
   const addMilestoneCheckpoint = (
     milestoneId: string,
@@ -1204,7 +1285,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const getKPIProgress = (kpiId: string) => {
-    const linked = milestones.filter((m) => m.kpiId === kpiId);
+    const linked = milestones.filter((m) => m.workingAreaId === kpiId || m.kpiId === kpiId);
     if (linked.length === 0) {
       return { percentage: 0, total: 0, completed: 0, status: 'not_started' as KPIStatus };
     }
@@ -1547,6 +1628,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         workingAreas,
         createWorkingArea,
         updateWorkingArea,
+        deleteWorkingArea,
 
         actions,
         createAction,
@@ -1576,6 +1658,8 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         deleteMilestoneCheckpoint,
         toggleMilestoneCheckpoint,
         getIndividualKPIProgress,
+        reorderMilestone,
+        moveMilestone,
 
         calendarCategories,
         createCalendarCategory,

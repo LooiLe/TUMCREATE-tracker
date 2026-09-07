@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useStore } from '@/lib/store';
 import {
   KPI,
+  WorkingArea,
   Milestone,
   MilestoneCheckpoint,
   KPIStatus,
@@ -32,6 +33,8 @@ import {
   ArrowRight,
   ListTodo,
   Search,
+  GripVertical,
+  ChevronUp,
 } from 'lucide-react';
 
 export default function KPIsPage() {
@@ -41,6 +44,9 @@ export default function KPIsPage() {
     workingAreas,
     users,
     currentUser,
+    createWorkingArea,
+    updateWorkingArea,
+    deleteWorkingArea,
     createKPI,
     updateKPI,
     deleteKPI,
@@ -53,11 +59,13 @@ export default function KPIsPage() {
     toggleMilestoneCheckpoint,
     getIndividualKPIProgress,
     getKPIProgress,
+    reorderMilestone,
+    moveMilestone,
   } = useStore();
 
   // Working Area Modal (Level 1)
   const [isWorkingAreaModalOpen, setIsWorkingAreaModalOpen] = useState(false);
-  const [editingWorkingArea, setEditingWorkingArea] = useState<KPI | null>(null);
+  const [editingWorkingArea, setEditingWorkingArea] = useState<WorkingArea | null>(null);
   const [waName, setWaName] = useState('');
   const [waDescription, setWaDescription] = useState('');
   const [waTargetOutcome, setWaTargetOutcome] = useState('');
@@ -74,12 +82,22 @@ export default function KPIsPage() {
   const [kpiTargetDate, setKpiTargetDate] = useState('');
   const [kpiStatus, setKpiStatus] = useState<MilestoneStatus>('upcoming');
 
-  // Inline Checkpoint Form State (by KPI ID)
-  const [checkpointInputByKpi, setCheckpointInputByKpi] = useState<Record<string, { name: string; targetDate: string }>>({});
+  // Checkpoint Modal (Level 3)
+  const [isCheckpointModalOpen, setIsCheckpointModalOpen] = useState(false);
+  const [editingCheckpoint, setEditingCheckpoint] = useState<{ kpiId: string; checkpoint: MilestoneCheckpoint } | null>(null);
+  const [cpKpiId, setCpKpiId] = useState<string>('');
+  const [cpName, setCpName] = useState('');
+  const [cpDescription, setCpDescription] = useState('');
+  const [cpTargetDate, setCpTargetDate] = useState('');
+  const [cpIsCompleted, setCpIsCompleted] = useState(false);
 
   // Selected Working Area Tab ('all' or wa.id)
   const [selectedAreaTab, setSelectedAreaTab] = useState<string>('all');
   const [kpiSearchQuery, setKpiSearchQuery] = useState<string>('');
+
+  // Drag-and-Drop Reorder State
+  const [draggingKpiId, setDraggingKpiId] = useState<string | null>(null);
+  const [dragOverKpiId, setDragOverKpiId] = useState<string | null>(null);
 
   // Expanded KPIs State
   const [expandedKpiIds, setExpandedKpiIds] = useState<Record<string, boolean>>({});
@@ -92,13 +110,15 @@ export default function KPIsPage() {
   };
 
   // Working Area Modal open
-  const handleOpenWorkingAreaModal = (wa?: KPI) => {
+  const handleOpenWorkingAreaModal = (wa?: WorkingArea) => {
     if (wa) {
       setWaName(wa.name);
       setWaDescription(wa.description || '');
-      setWaTargetOutcome(wa.targetOutcome);
-      setWaUnit(wa.unit || '');
-      setWaOwnerId(wa.ownerId || currentUser?.id || '');
+      const waIdx = workingAreas.findIndex((w) => w.id === wa.id);
+      const correspondingKpi = kpis.find((k) => k.id === wa.id) || (waIdx !== -1 ? kpis[waIdx] : null);
+      setWaTargetOutcome(correspondingKpi?.targetOutcome || '');
+      setWaUnit(correspondingKpi?.unit || 'Deliverables');
+      setWaOwnerId(correspondingKpi?.ownerId || currentUser?.id || '');
       setEditingWorkingArea(wa);
     } else {
       setWaName('');
@@ -113,22 +133,28 @@ export default function KPIsPage() {
 
   const handleSaveWorkingArea = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!waName.trim() || !waTargetOutcome.trim()) return;
+    if (!waName.trim()) return;
 
     if (editingWorkingArea) {
-      updateKPI(editingWorkingArea.id, {
-        name: waName.trim(),
-        description: waDescription.trim() || undefined,
-        targetOutcome: waTargetOutcome.trim(),
-        unit: waUnit.trim() || undefined,
-        ownerId: waOwnerId,
-      });
+      updateWorkingArea(editingWorkingArea.id, waName.trim(), waDescription.trim() || undefined);
+      const waIdx = workingAreas.findIndex((w) => w.id === editingWorkingArea.id);
+      const correspondingKpi = kpis.find((k) => k.id === editingWorkingArea.id) || (waIdx !== -1 ? kpis[waIdx] : null);
+      if (correspondingKpi) {
+        updateKPI(correspondingKpi.id, {
+          name: waName.trim(),
+          description: waDescription.trim() || undefined,
+          targetOutcome: waTargetOutcome.trim() || correspondingKpi.targetOutcome,
+          unit: waUnit.trim() || undefined,
+          ownerId: waOwnerId,
+        });
+      }
     } else {
+      createWorkingArea(waName.trim(), waDescription.trim() || undefined);
       createKPI({
         name: waName.trim(),
         description: waDescription.trim() || undefined,
-        targetOutcome: waTargetOutcome.trim(),
-        unit: waUnit.trim() || undefined,
+        targetOutcome: waTargetOutcome.trim() || 'Key research deliverables and platform milestones',
+        unit: waUnit.trim() || 'Deliverables',
         ownerId: waOwnerId,
       });
     }
@@ -169,8 +195,11 @@ export default function KPIsPage() {
         status: kpiStatus,
       });
     } else {
+      const waIdx = workingAreas.findIndex((w) => w.id === activeWaForKpi);
+      const correspondingKpi = kpis.find((k) => k.id === activeWaForKpi) || (waIdx !== -1 ? kpis[waIdx] : null);
       createMilestone({
-        kpiId: activeWaForKpi,
+        kpiId: correspondingKpi?.id || activeWaForKpi,
+        workingAreaId: activeWaForKpi,
         name: kpiName.trim(),
         description: kpiDescription.trim() || undefined,
         schedule: kpiSchedule.trim() || undefined,
@@ -181,30 +210,64 @@ export default function KPIsPage() {
     setIsKpiModalOpen(false);
   };
 
-  // Inline Checkpoint Handlers
-  const handleCheckpointInputChange = (kpiId: string, field: 'name' | 'targetDate', value: string) => {
-    setCheckpointInputByKpi((prev) => ({
-      ...prev,
-      [kpiId]: {
-        name: field === 'name' ? value : prev[kpiId]?.name || '',
-        targetDate: field === 'targetDate' ? value : prev[kpiId]?.targetDate || '',
-      },
-    }));
+  // Checkpoint Modal Handlers
+  const handleOpenCheckpointModal = (kpiId?: string, cp?: MilestoneCheckpoint) => {
+    if (cp && kpiId) {
+      setEditingCheckpoint({ kpiId, checkpoint: cp });
+      setCpKpiId(kpiId);
+      setCpName(cp.name);
+      setCpDescription(cp.description || '');
+      setCpTargetDate(cp.targetDate || '');
+      setCpIsCompleted(cp.isCompleted);
+    } else {
+      setEditingCheckpoint(null);
+      const defaultKpiId =
+        kpiId ||
+        (selectedAreaTab !== 'all' ? milestones.find((m) => m.kpiId === selectedAreaTab)?.id : milestones[0]?.id) ||
+        milestones[0]?.id ||
+        '';
+      setCpKpiId(defaultKpiId);
+      setCpName('');
+      setCpDescription('');
+      setCpTargetDate('');
+      setCpIsCompleted(false);
+    }
+    setIsCheckpointModalOpen(true);
   };
 
-  const handleAddCheckpoint = (kpiId: string) => {
-    const input = checkpointInputByKpi[kpiId];
-    if (!input || !input.name.trim()) return;
+  const handleSaveCheckpoint = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cpName.trim() || !cpKpiId) return;
 
-    addMilestoneCheckpoint(kpiId, {
-      name: input.name.trim(),
-      targetDate: input.targetDate || undefined,
-    });
+    if (editingCheckpoint) {
+      const originalKpiId = editingCheckpoint.kpiId;
+      const cpId = editingCheckpoint.checkpoint.id;
 
-    setCheckpointInputByKpi((prev) => ({
-      ...prev,
-      [kpiId]: { name: '', targetDate: '' },
-    }));
+      if (originalKpiId === cpKpiId) {
+        updateMilestoneCheckpoint(cpKpiId, cpId, {
+          name: cpName.trim(),
+          description: cpDescription.trim() || undefined,
+          targetDate: cpTargetDate || undefined,
+          isCompleted: cpIsCompleted,
+        });
+      } else {
+        // Reassigned to another KPI
+        deleteMilestoneCheckpoint(originalKpiId, cpId);
+        addMilestoneCheckpoint(cpKpiId, {
+          name: cpName.trim(),
+          description: cpDescription.trim() || undefined,
+          targetDate: cpTargetDate || undefined,
+        });
+      }
+    } else {
+      addMilestoneCheckpoint(cpKpiId, {
+        name: cpName.trim(),
+        description: cpDescription.trim() || undefined,
+        targetDate: cpTargetDate || undefined,
+      });
+    }
+
+    setIsCheckpointModalOpen(false);
   };
 
   // Total checkpoints count across workspace
@@ -226,7 +289,7 @@ export default function KPIsPage() {
                 Working Areas, KPIs & Milestones
               </h1>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
-                {kpis.length} Working Areas
+                {workingAreas.length} Working Areas
               </span>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
                 {milestones.length} KPIs
@@ -240,13 +303,15 @@ export default function KPIsPage() {
             </p>
           </div>
 
-          <button
-            onClick={() => handleOpenWorkingAreaModal()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs hover:shadow transition-all shrink-0 self-start md:self-auto cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Working Area</span>
-          </button>
+          <div className="flex items-center gap-2 self-start md:self-auto shrink-0 flex-wrap">
+            <button
+              onClick={() => handleOpenCheckpointModal()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Checkpoint</span>
+            </button>
+          </div>
         </div>
 
         {/* Notice on Transparent 3-Tier Hierarchy */}
@@ -284,12 +349,12 @@ export default function KPIsPage() {
                     ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300'
                     : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
                 }`}>
-                  {kpis.length}
+                  {workingAreas.length}
                 </span>
               </button>
 
               {/* Individual Working Area Tabs */}
-              {kpis.map((wa, idx) => {
+              {workingAreas.map((wa, idx) => {
                 const isSelected = selectedAreaTab === wa.id;
                 const progress = getKPIProgress(wa.id);
                 // Short name extraction (e.g., "Track 1", "Track 2", etc.)
@@ -345,7 +410,7 @@ export default function KPIsPage() {
 
         {/* Working Areas Stack */}
         <div className="space-y-8">
-          {kpis.length === 0 ? (
+          {workingAreas.length === 0 ? (
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center">
               <Target className="w-10 h-10 text-zinc-300 dark:text-zinc-600 mx-auto mb-2" />
               <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Working Areas defined yet</h3>
@@ -360,12 +425,12 @@ export default function KPIsPage() {
               </button>
             </div>
           ) : (
-            kpis
+            workingAreas
               .filter((wa) => selectedAreaTab === 'all' || wa.id === selectedAreaTab)
               .map((wa) => {
-                const waIdx = kpis.findIndex((item) => item.id === wa.id);
+                const waIdx = workingAreas.findIndex((item) => item.id === wa.id);
                 const waProgress = getKPIProgress(wa.id);
-                const allLinkedKpis = milestones.filter((m) => m.kpiId === wa.id);
+                const allLinkedKpis = milestones.filter((m) => m.workingAreaId === wa.id || m.kpiId === wa.id);
                 const query = kpiSearchQuery.trim().toLowerCase();
                 const linkedKpis = query
                   ? allLinkedKpis.filter(
@@ -375,7 +440,8 @@ export default function KPIsPage() {
                         (m.checkpoints && m.checkpoints.some((cp) => cp.name.toLowerCase().includes(query)))
                     )
                   : allLinkedKpis;
-                const owner = users.find((u) => u.id === wa.ownerId);
+                const correspondingKpi = kpis.find((k) => k.id === wa.id) || (waIdx !== -1 ? kpis[waIdx] : null);
+                const owner = users.find((u) => u.id === correspondingKpi?.ownerId) || users.find((u) => u.primaryWorkingAreaId === wa.id);
 
                 return (
                   <div
@@ -395,9 +461,9 @@ export default function KPIsPage() {
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${KPI_STATUS_CONFIG[waProgress.status].badgeClass}`}>
                             {KPI_STATUS_CONFIG[waProgress.status].label}
                           </span>
-                          {wa.unit && (
+                          {correspondingKpi?.unit && (
                             <span className="text-[10px] font-medium text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded">
-                              Unit: {wa.unit}
+                              Unit: {correspondingKpi.unit}
                             </span>
                           )}
                         </div>
@@ -414,13 +480,12 @@ export default function KPIsPage() {
 
                         <div className="flex items-start gap-1.5 text-xs text-zinc-700 dark:text-zinc-300 mt-2.5 bg-blue-50/40 dark:bg-blue-950/20 p-2.5 rounded-xl border border-blue-100 dark:border-blue-900/40">
                           <Target className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
-                          <span><strong>Target Outcome:</strong> {wa.targetOutcome}</span>
+                          <span><strong>Target Outcome:</strong> {correspondingKpi?.targetOutcome || wa.description || 'Deliver research outcomes and milestones'}</span>
                         </div>
 
                         {/* Collaborating Team */}
                         {(() => {
-                          const matchingWa = (waIdx >= 0 && workingAreas[waIdx]) ? workingAreas[waIdx] : workingAreas[0];
-                          const trackMembers = users.filter((u) => !u.isResigned && u.primaryWorkingAreaId === matchingWa?.id);
+                          const trackMembers = users.filter((u) => !u.isResigned && u.primaryWorkingAreaId === wa.id);
                           
                           if (trackMembers.length === 0) return null;
 
@@ -501,7 +566,7 @@ export default function KPIsPage() {
                           <button
                             onClick={() => {
                               if (confirm(`Delete Working Area "${wa.name}" and all ${linkedKpis.length} linked KPIs?`)) {
-                                deleteKPI(wa.id);
+                                deleteWorkingArea(wa.id);
                               }
                             }}
                             title="Delete Working Area"
@@ -544,11 +609,43 @@ export default function KPIsPage() {
                           const checkpoints = kpiItem.checkpoints || [];
                           const isKpiCompleted = kpiProg.status === 'completed';
                           const isExpanded = expandedKpiIds[kpiItem.id] !== false; // Default expanded
+                          const isDragging = draggingKpiId === kpiItem.id;
+                          const isDragOver = dragOverKpiId === kpiItem.id;
 
                           return (
                             <div
                               key={kpiItem.id}
+                              draggable={true}
+                              onDragStart={(e) => {
+                                setDraggingKpiId(kpiItem.id);
+                                e.dataTransfer.setData('text/plain', kpiItem.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                              }}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                if (dragOverKpiId !== kpiItem.id) setDragOverKpiId(kpiItem.id);
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverKpiId === kpiItem.id) setDragOverKpiId(null);
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                if (draggingKpiId && draggingKpiId !== kpiItem.id) {
+                                  reorderMilestone(wa.id, draggingKpiId, kpiItem.id);
+                                }
+                                setDraggingKpiId(null);
+                                setDragOverKpiId(null);
+                              }}
+                              onDragEnd={() => {
+                                setDraggingKpiId(null);
+                                setDragOverKpiId(null);
+                              }}
                               className={`rounded-xl border transition-all overflow-hidden ${
+                                isDragging ? 'opacity-40 border-dashed border-blue-400 dark:border-blue-500 scale-[0.99]' : ''
+                              } ${
+                                isDragOver ? 'ring-2 ring-blue-500 ring-offset-2 dark:ring-offset-zinc-900 border-blue-400' : ''
+                              } ${
                                 isKpiCompleted
                                   ? 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'
                                   : kpiItem.status === 'blocked'
@@ -560,7 +657,43 @@ export default function KPIsPage() {
                               <div className="p-4 border-b border-zinc-100 dark:border-zinc-800/80">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                                   
-                                  <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                                  <div className="flex items-start gap-2 flex-1 min-w-0">
+                                    {/* Drag Handle & Reorder Controls */}
+                                    <div className="flex items-center gap-0.5 text-zinc-400 shrink-0 mt-0.5">
+                                      <div
+                                        className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-grab active:cursor-grabbing rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                        title="Drag to reorder KPI"
+                                      >
+                                        <GripVertical className="w-4 h-4" />
+                                      </div>
+                                      <div className="flex flex-col -space-y-1">
+                                        <button
+                                          type="button"
+                                          disabled={kpiIdx === 0}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            moveMilestone(wa.id, kpiItem.id, 'up');
+                                          }}
+                                          title="Move KPI Up"
+                                          className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
+                                        >
+                                          <ChevronUp className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={kpiIdx === linkedKpis.length - 1}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            moveMilestone(wa.id, kpiItem.id, 'down');
+                                          }}
+                                          title="Move KPI Down"
+                                          className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
+                                        >
+                                          <ChevronDown className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+
                                     <button
                                       onClick={() => toggleKpiExpanded(kpiItem.id)}
                                       className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded text-zinc-500 mt-0.5 cursor-pointer"
@@ -723,6 +856,13 @@ export default function KPIsPage() {
                                               </span>
                                             )}
                                             <button
+                                              onClick={() => handleOpenCheckpointModal(kpiItem.id, cp)}
+                                              title="Edit checkpoint"
+                                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded transition-colors cursor-pointer"
+                                            >
+                                              <Edit2 className="w-3 h-3" />
+                                            </button>
+                                            <button
                                               onClick={() => deleteMilestoneCheckpoint(kpiItem.id, cp.id)}
                                               title="Delete checkpoint"
                                               className="text-zinc-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer"
@@ -735,39 +875,18 @@ export default function KPIsPage() {
                                     </div>
                                   )}
 
-                                  {/* Inline Add Checkpoint Form (Accessible to Everyone) */}
-                                  <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                    <div className="relative flex-1">
-                                      <input
-                                        type="text"
-                                        value={checkpointInputByKpi[kpiItem.id]?.name || ''}
-                                        onChange={(e) => handleCheckpointInputChange(kpiItem.id, 'name', e.target.value)}
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            handleAddCheckpoint(kpiItem.id);
-                                          }
-                                        }}
-                                        placeholder="Add milestone checkpoint (e.g. Synthesize FPGA bitstream)..."
-                                        className="w-full text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-hidden focus:ring-1 focus:ring-purple-500 shadow-2xs"
-                                      />
+                                  {checkpoints.length === 0 && (
+                                    <div className="p-3 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg text-center text-xs text-zinc-400">
+                                      <span>No checkpoints added yet. </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenCheckpointModal(kpiItem.id)}
+                                        className="text-purple-600 dark:text-purple-400 hover:underline font-semibold cursor-pointer ml-1"
+                                      >
+                                        + Add Checkpoint for this KPI
+                                      </button>
                                     </div>
-                                    <input
-                                      type="date"
-                                      value={checkpointInputByKpi[kpiItem.id]?.targetDate || ''}
-                                      onChange={(e) => handleCheckpointInputChange(kpiItem.id, 'targetDate', e.target.value)}
-                                      className="text-xs px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 focus:outline-hidden focus:ring-1 focus:ring-purple-500 shrink-0"
-                                      title="Optional target date"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAddCheckpoint(kpiItem.id)}
-                                      className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition-colors shrink-0 cursor-pointer"
-                                    >
-                                      <Plus className="w-3.5 h-3.5" />
-                                      <span>Add Checkpoint</span>
-                                    </button>
-                                  </div>
+                                  )}
 
                                 </div>
                               )}
@@ -894,7 +1013,7 @@ export default function KPIsPage() {
 
       {/* Level 2: KPI Modal */}
       {isKpiModalOpen && (() => {
-        const activeWa = kpis.find((w) => w.id === activeWaForKpi);
+        const activeWa = workingAreas.find((w) => w.id === activeWaForKpi);
 
         return (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1015,6 +1134,134 @@ export default function KPIsPage() {
           </div>
         );
       })()}
+
+      {/* Level 3: Checkpoint Modal */}
+      {isCheckpointModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                <ListTodo className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <span>{editingCheckpoint ? 'Edit Milestone Checkpoint' : 'Add Milestone Checkpoint'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCheckpointModalOpen(false)}
+                className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 text-sm p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3.5">
+              {editingCheckpoint
+                ? 'Update checkpoint deliverable details, target date, completion status, or reassign KPI.'
+                : 'Create a verifiable milestone checkpoint and assign it to a specific KPI.'}
+            </p>
+
+            <form onSubmit={handleSaveCheckpoint} className="space-y-3.5">
+              {/* KPI Selector (Grouped by Working Area) */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Target KPI <span className="text-red-500">*</span>
+                </label>
+                <select
+                  required
+                  value={cpKpiId}
+                  onChange={(e) => setCpKpiId(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                >
+                  <option value="" disabled>-- Select Target KPI --</option>
+                  {workingAreas.map((wa, waIdx) => {
+                    const areaKpis = milestones.filter((m) => m.workingAreaId === wa.id || m.kpiId === wa.id);
+                    return (
+                      <optgroup key={wa.id} label={`Track ${waIdx + 1}: ${wa.name}`}>
+                        {areaKpis.map((m, mIdx) => (
+                          <option key={m.id} value={m.id}>
+                            KPI {waIdx + 1}.{mIdx + 1}: {m.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {/* Checkpoint Name */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Checkpoint Title / Verifiable Step <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cpName}
+                  onChange={(e) => setCpName(e.target.value)}
+                  placeholder="e.g. Core ISA definition & pipeline specification finalized"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              {/* Target Date */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Target Completion Date
+                </label>
+                <input
+                  type="date"
+                  value={cpTargetDate}
+                  onChange={(e) => setCpTargetDate(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Description & Deliverable Criteria
+                </label>
+                <textarea
+                  rows={3}
+                  value={cpDescription}
+                  onChange={(e) => setCpDescription(e.target.value)}
+                  placeholder="Specify the deliverable artifacts, test pass requirements, or verification criteria..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              {/* Completion Status Toggle */}
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="cpIsCompleted"
+                  checked={cpIsCompleted}
+                  onChange={(e) => setCpIsCompleted(e.target.checked)}
+                  className="w-4 h-4 rounded border-zinc-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                />
+                <label htmlFor="cpIsCompleted" className="text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                  Mark as completed ({cpIsCompleted ? 'Advances KPI progress' : 'Pending completion'})
+                </label>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setIsCheckpointModalOpen(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm cursor-pointer"
+                >
+                  {editingCheckpoint ? 'Save Changes' : 'Add Checkpoint'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

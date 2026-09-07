@@ -31,3 +31,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+// DELETE /api/working-areas/[id]
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    await prisma.workingArea.delete({
+      where: { id },
+    });
+    return NextResponse.json({ success: true, message: 'Working area deleted' });
+  } catch (err: any) {
+    console.error('Error deleting working area:', err);
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
