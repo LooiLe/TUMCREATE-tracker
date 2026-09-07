@@ -56,6 +56,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       returnDate,
       title,
       avatarUrl,
+      primaryWorkingAreaId,
+      isResigned,
+      resignedDate,
+      resignationReason,
+      contributionsSummary,
+      accountStatus,
     } = body;
 
     const data: any = {};
@@ -67,6 +73,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (returnDate !== undefined) data.returnDate = returnDate;
     if (title !== undefined) data.title = title ? title.trim() : null;
     if (avatarUrl !== undefined) data.avatarUrl = avatarUrl || null;
+    if (primaryWorkingAreaId !== undefined) data.primaryWorkingAreaId = primaryWorkingAreaId || null;
+    if (isResigned !== undefined) data.isResigned = !!isResigned;
+    if (resignedDate !== undefined) data.resignedDate = resignedDate || null;
+    if (resignationReason !== undefined) data.resignationReason = resignationReason || null;
+    if (contributionsSummary !== undefined) data.contributionsSummary = contributionsSummary || null;
+    if (accountStatus !== undefined) data.accountStatus = accountStatus;
 
     const updated = await prisma.user.update({
       where: { id },

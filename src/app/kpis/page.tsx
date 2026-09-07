@@ -68,9 +68,9 @@ export default function KPIsPage() {
   // Milestone Form
   const [msName, setMsName] = useState('');
   const [msDescription, setMsDescription] = useState('');
+  const [msSchedule, setMsSchedule] = useState('');
   const [msKpiId, setMsKpiId] = useState('');
-  const [msWorkingAreaId, setMsWorkingAreaId] = useState(workingAreas[0]?.id || '');
-  const [msOwnerId, setMsOwnerId] = useState(currentUser.id);
+  const [msWorkingAreaId, setMsWorkingAreaId] = useState('');
   const [msTargetDate, setMsTargetDate] = useState('');
   const [msStatus, setMsStatus] = useState<MilestoneStatus>('upcoming');
 
@@ -122,19 +122,27 @@ export default function KPIsPage() {
   const handleOpenMilestoneModal = (kpiId: string, ms?: Milestone) => {
     setActiveKpiForMilestone(kpiId);
     setMsKpiId(kpiId);
+
+    // Auto-derive matching Working Area based on KPI index or explicit link
+    const kpiIdx = kpis.findIndex((k) => k.id === kpiId);
+    const matchedWa =
+      (kpiIdx >= 0 && workingAreas[kpiIdx])
+        ? workingAreas[kpiIdx]
+        : workingAreas.find((w) => w.id === ms?.workingAreaId) || workingAreas[0];
+
     if (ms) {
       setMsName(ms.name);
       setMsDescription(ms.description || '');
-      setMsWorkingAreaId(ms.workingAreaId || workingAreas[0]?.id || '');
-      setMsOwnerId(ms.ownerId || currentUser.id);
+      setMsSchedule(ms.schedule || '');
+      setMsWorkingAreaId(ms.workingAreaId || matchedWa?.id || '');
       setMsTargetDate(ms.targetDate || '');
       setMsStatus(ms.status);
       setEditingMilestone(ms);
     } else {
       setMsName('');
       setMsDescription('');
-      setMsWorkingAreaId(workingAreas[0]?.id || '');
-      setMsOwnerId(currentUser.id);
+      setMsSchedule('');
+      setMsWorkingAreaId(matchedWa?.id || '');
       setMsTargetDate('');
       setMsStatus('upcoming');
       setEditingMilestone(null);
@@ -151,7 +159,8 @@ export default function KPIsPage() {
         name: msName.trim(),
         description: msDescription.trim() || undefined,
         workingAreaId: msWorkingAreaId || undefined,
-        ownerId: msOwnerId || undefined,
+        ownerId: undefined, // Shared working area deliverable
+        schedule: msSchedule.trim() || undefined,
         targetDate: msTargetDate || undefined,
         status: msStatus,
       });
@@ -161,7 +170,8 @@ export default function KPIsPage() {
         name: msName.trim(),
         description: msDescription.trim() || undefined,
         workingAreaId: msWorkingAreaId || undefined,
-        ownerId: msOwnerId || undefined,
+        ownerId: undefined, // Shared working area deliverable
+        schedule: msSchedule.trim() || undefined,
         targetDate: msTargetDate || undefined,
         status: msStatus,
       });
@@ -266,10 +276,43 @@ export default function KPIsPage() {
                           </p>
                         )}
 
-                        <div className="mt-2 text-xs text-blue-700 dark:text-blue-300 font-medium flex items-center gap-1.5 bg-blue-50/50 dark:bg-blue-950/30 p-2 rounded-lg border border-blue-100 dark:border-blue-900/40">
+                        <div className="flex items-start gap-1.5 text-xs text-zinc-600 dark:text-zinc-300 mt-2 bg-zinc-50 dark:bg-zinc-800/60 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700/60">
                           <Target className="w-3.5 h-3.5 shrink-0 text-blue-600" />
                           <span><strong>Target Outcome:</strong> {kpi.targetOutcome}</span>
                         </div>
+
+                        {/* Track Team Members working on this KPI */}
+                        {(() => {
+                          const kpiIdx = kpis.findIndex((k) => k.id === kpi.id);
+                          const matchingWa = (kpiIdx >= 0 && workingAreas[kpiIdx]) ? workingAreas[kpiIdx] : workingAreas[0];
+                          const trackMembers = users.filter((u) => !u.isResigned && u.primaryWorkingAreaId === matchingWa?.id);
+                          
+                          if (trackMembers.length === 0) return null;
+
+                          return (
+                            <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800">
+                              <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Collaborating Team:</span>
+                              <div className="flex items-center -space-x-1.5">
+                                {trackMembers.map((m) => (
+                                  <div
+                                    key={m.id}
+                                    title={`${m.name} (${ROLE_LABELS[m.role]})`}
+                                    className="w-6 h-6 rounded-full ring-2 ring-white dark:ring-zinc-900 bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center overflow-hidden shrink-0"
+                                  >
+                                    {m.avatarUrl ? (
+                                      <img src={m.avatarUrl} alt={m.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                      m.name.charAt(0)
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                              <span className="text-[11px] text-zinc-400">
+                                {trackMembers.map((m) => m.name.split(' ')[0]).join(', ')}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       {/* Progress Gauge */}
@@ -355,8 +398,6 @@ export default function KPIsPage() {
                     ) : (
                       <div className="space-y-2.5">
                         {linkedMilestones.map((ms) => {
-                          const msOwner = users.find((u) => u.id === ms.ownerId);
-                          const msArea = workingAreas.find((w) => w.id === ms.workingAreaId);
                           const isCompleted = ms.status === 'completed';
 
                           return (
@@ -406,25 +447,12 @@ export default function KPIsPage() {
                                 </div>
                               </div>
 
-                              {/* Tags, Assignee & Target Date */}
+                              {/* Schedule & Target Date */}
                               <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap text-xs">
-                                {msArea && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
-                                    <Tag className="w-3 h-3 text-zinc-400" />
-                                    <span>{msArea.name}</span>
-                                  </span>
-                                )}
-
-                                {msOwner && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-300">
-                                    <div className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-bold overflow-hidden">
-                                      {msOwner.avatarUrl ? (
-                                        <img src={msOwner.avatarUrl} alt={msOwner.name} className="w-full h-full object-cover" />
-                                      ) : (
-                                        msOwner.name.charAt(0)
-                                      )}
-                                    </div>
-                                    <span className="truncate max-w-[100px]">{msOwner.name}</span>
+                                {ms.schedule && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-100 dark:border-blue-900/50">
+                                    <Clock className="w-3 h-3 text-blue-500" />
+                                    <span>{ms.schedule}</span>
                                   </span>
                                 )}
 
@@ -588,96 +616,146 @@ export default function KPIsPage() {
       )}
 
       {/* Milestone Modal */}
-      {isMilestoneModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95">
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white mb-1">
-              {editingMilestone ? 'Edit Milestone Checkpoint' : 'Add Milestone Checkpoint'}
-            </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
-              Add a concrete checkpoint that directly feeds into the KPI&apos;s calculated progress.
-            </p>
+      {isMilestoneModalOpen && (() => {
+        const activeKpi = kpis.find((k) => k.id === activeKpiForMilestone);
+        const activeArea = workingAreas.find((w) => w.id === msWorkingAreaId);
 
-            <form onSubmit={handleSaveMilestone} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Milestone Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={msName}
-                  onChange={(e) => setMsName(e.target.value)}
-                  placeholder="e.g. 3D Bounding Box Perception Pipeline Benchmark on Orin"
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white mb-1">
+                {editingMilestone ? 'Edit Milestone Checkpoint' : 'Add Milestone Checkpoint'}
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3.5">
+                Add a concrete checkpoint that directly feeds into the KPI&apos;s calculated progress.
+              </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Working Area
-                  </label>
-                  <select
-                    value={msWorkingAreaId}
-                    onChange={(e) => setMsWorkingAreaId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    {workingAreas.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
+              {/* Read-Only Context Banner */}
+              {activeKpi && (
+                <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 rounded-xl mb-3.5">
+                  <div className="flex items-start gap-2">
+                    <Target className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1 text-xs">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                        Target KPI & Working Area
+                      </div>
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                        {activeKpi.name}
+                      </div>
+                      {activeArea && (
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-medium">
+                            <Tag className="w-3 h-3 text-blue-500" />
+                            <span>{activeArea.name}</span>
+                          </span>
+                          <span className="text-zinc-400 dark:text-zinc-500">• Shared team milestone</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
+              )}
 
+              <form onSubmit={handleSaveMilestone} className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Assignee
-                  </label>
-                  <select
-                    value={msOwnerId}
-                    onChange={(e) => setMsOwnerId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({ROLE_LABELS[u.role]})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={msStatus}
-                    onChange={(e) => setMsStatus(e.target.value as MilestoneStatus)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="upcoming">Upcoming</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="blocked">Blocked</option>
-                    <option value="completed">Completed</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Target Date
+                    Milestone Name <span className="text-red-500">*</span>
                   </label>
                   <input
-                    type="date"
-                    value={msTargetDate}
-                    onChange={(e) => setMsTargetDate(e.target.value)}
+                    type="text"
+                    required
+                    value={msName}
+                    onChange={(e) => setMsName(e.target.value)}
+                    placeholder="e.g. 3D Bounding Box Perception Pipeline Benchmark on Orin"
                     className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
-              </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Timeline Schedule / Funding Stage
+                    </label>
+                    <span className="text-[10px] text-zinc-400">e.g. Year 1 (Stage 1)</span>
+                  </div>
+                  <input
+                    type="text"
+                    list="milestone-schedule-options"
+                    value={msSchedule}
+                    onChange={(e) => setMsSchedule(e.target.value)}
+                    placeholder="e.g. Year 1 (Stage 1), Year 2 (Stage 1), Year 4 (Stage 2)..."
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                  <datalist id="milestone-schedule-options">
+                    <option value="Year 1 (Stage 1)" />
+                    <option value="Year 2 (Stage 1)" />
+                    <option value="Year 3 (Stage 1)" />
+                    <option value="Year 1 – Year 2 (Stage 1)" />
+                    <option value="Year 2 – Year 3 (Stage 1)" />
+                    <option value="Year 1 – Year 3 (Stage 1)" />
+                    <option value="Year 3 – Year 4 (Stages 1 & 2)" />
+                    <option value="Year 4 (Stage 2)" />
+                    <option value="Year 5 (Stage 2)" />
+                    <option value="Year 4 – Year 5 (Stage 2)" />
+                    <option value="Year 3, Year 5 (Stages 1 & 2)" />
+                  </datalist>
+
+                  {/* Quick Select Preset Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span className="text-[10px] text-zinc-400 mr-0.5">Presets:</span>
+                    {[
+                      'Year 1 (Stage 1)',
+                      'Year 2 (Stage 1)',
+                      'Year 3 (Stage 1)',
+                      'Year 1 – Year 2 (Stage 1)',
+                      'Year 4 (Stage 2)',
+                      'Year 5 (Stage 2)',
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setMsSchedule(preset)}
+                        className={`text-[10px] px-2 py-0.5 rounded-md border transition-all ${
+                          msSchedule === preset
+                            ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-medium'
+                            : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Status
+                    </label>
+                    <select
+                      value={msStatus}
+                      onChange={(e) => setMsStatus(e.target.value as MilestoneStatus)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="upcoming">Upcoming</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="blocked">Blocked</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Target Date
+                    </label>
+                    <input
+                      type="date"
+                      value={msTargetDate}
+                      onChange={(e) => setMsTargetDate(e.target.value)}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -710,7 +788,8 @@ export default function KPIsPage() {
             </form>
           </div>
         </div>
-      )}
+      );
+    })()}
     </div>
   );
 }

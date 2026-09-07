@@ -46,6 +46,11 @@ export async function GET() {
         avatarUrl: u.avatarUrl || undefined,
         institutionalId: u.institutionalId || undefined,
         title: u.title || undefined,
+        primaryWorkingAreaId: u.primaryWorkingAreaId || undefined,
+        isResigned: !!u.isResigned,
+        resignedDate: u.resignedDate || undefined,
+        resignationReason: u.resignationReason || undefined,
+        contributionsSummary: u.contributionsSummary || undefined,
       };
     });
 
@@ -72,6 +77,9 @@ export async function GET() {
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
       completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
+      completedBy: a.completedBy || undefined,
+      completionComment: a.completionComment || undefined,
+      completionOutput: a.completionOutput || undefined,
     }));
 
     const kpis = dbKpis.map((k) => ({
@@ -94,6 +102,7 @@ export async function GET() {
       description: m.description || undefined,
       workingAreaId: m.workingAreaId || undefined,
       ownerId: m.ownerId || undefined,
+      schedule: m.schedule || undefined,
       targetDate: m.targetDate || undefined,
       status: m.status,
       createdBy: m.createdBy,

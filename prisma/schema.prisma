@@ -81,6 +81,11 @@ model User {
   returnDate         String?            @map("return_date")
   title              String?
   accountStatus      String             @default("active") @map("account_status")
+  primaryWorkingAreaId String?          @map("primary_working_area_id")
+  isResigned         Boolean            @default(false) @map("is_resigned")
+  resignedDate       String?            @map("resigned_date")
+  resignationReason  String?            @map("resignation_reason")
+  contributionsSummary String?          @map("contributions_summary")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
 
@@ -131,6 +136,9 @@ model ActionItem {
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
   completedAt   DateTime?      @map("completed_at")
+  completedBy   String?        @map("completed_by")
+  completionComment String?    @map("completion_comment")
+  completionOutput  String?    @map("completion_output")
 
   // Relationships
   owner         User           @relation("ActionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
@@ -168,6 +176,7 @@ model Milestone {
   description   String?
   workingAreaId String?         @map("working_area_id")
   ownerId       String?         @map("owner_id")
+  schedule      String?
   targetDate    String?         @map("target_date")
   status        MilestoneStatus @default(upcoming)
   createdBy     String          @map("created_by")

@@ -95,6 +95,7 @@ interface StoreContextType {
     description?: string;
     workingAreaId?: string;
     ownerId?: string;
+    schedule?: string;
     targetDate?: string;
     status?: MilestoneStatus;
   }) => Milestone;
@@ -147,18 +148,18 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  USERS: 'tumcreate_v7_users',
-  CURRENT_USER: 'tumcreate_v7_current_user',
-  WORKING_AREAS: 'tumcreate_v7_working_areas',
-  ACTIONS: 'tumcreate_v7_actions',
-  KPIS: 'tumcreate_v7_kpis',
-  MILESTONES: 'tumcreate_v7_milestones',
-  CALENDAR_CATEGORIES: 'tumcreate_v7_calendar_categories',
-  CALENDAR_EVENTS: 'tumcreate_v7_calendar_events',
-  QUESTIONS: 'tumcreate_v7_questions',
-  QUESTION_ANSWERS: 'tumcreate_v7_question_answers',
-  NOTIFICATIONS: 'tumcreate_v7_notifications',
-  AUDIT_LOGS: 'tumcreate_v7_audit_logs',
+  USERS: 'tumcreate_v8_users',
+  CURRENT_USER: 'tumcreate_v8_current_user',
+  WORKING_AREAS: 'tumcreate_v8_working_areas',
+  ACTIONS: 'tumcreate_v8_actions',
+  KPIS: 'tumcreate_v8_kpis',
+  MILESTONES: 'tumcreate_v8_milestones',
+  CALENDAR_CATEGORIES: 'tumcreate_v8_calendar_categories',
+  CALENDAR_EVENTS: 'tumcreate_v8_calendar_events',
+  QUESTIONS: 'tumcreate_v8_questions',
+  QUESTION_ANSWERS: 'tumcreate_v8_question_answers',
+  NOTIFICATIONS: 'tumcreate_v8_notifications',
+  AUDIT_LOGS: 'tumcreate_v8_audit_logs',
   COMPLETION_HISTORY: 'tumcreate_v8_completion_history',
 };
 
@@ -172,10 +173,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         try {
           const parsed: User[] = JSON.parse(saved);
           const missing = INITIAL_USERS.filter((iu) => !parsed.some((p) => p.id === iu.id));
-          if (missing.length > 0) {
-            return [...parsed, ...missing];
-          }
-          return parsed;
+          const merged = [...parsed, ...missing].map((u) => {
+            const init = INITIAL_USERS.find((iu) => iu.id === u.id);
+            if (init && !u.primaryWorkingAreaId && init.primaryWorkingAreaId) {
+              return { ...u, primaryWorkingAreaId: init.primaryWorkingAreaId };
+            }
+            return u;
+          });
+          return merged;
         } catch (e) { console.error(e); }
       }
     }
@@ -208,6 +213,10 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: ActionItem[] = JSON.parse(saved);
+          // If legacy shuttle data is detected, fallback to updated INITIAL_ACTIONS
+          if (parsed.some((a) => a.title?.includes('CAN bus') || a.title?.includes('CETRAN'))) {
+            return INITIAL_ACTIONS;
+          }
           const missing = INITIAL_ACTIONS.filter((ia) => !parsed.some((p) => p.id === ia.id));
           if (missing.length > 0) {
             return [...parsed, ...missing];
@@ -250,7 +259,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.KPIS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: KPI[] = JSON.parse(saved);
+          // If legacy shuttle data is detected, fallback to updated INITIAL_KPIS
+          if (parsed.some((k) => k.id === 'kpi_1' || k.name?.includes('Autonomous Shuttle') || k.name?.includes('CETRAN'))) {
+            return INITIAL_KPIS;
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
       }
     }
     return INITIAL_KPIS;
@@ -260,7 +276,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.MILESTONES);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: Milestone[] = JSON.parse(saved);
+          // If legacy shuttle data, old numbering, or ownerId is detected, fallback to updated INITIAL_MILESTONES
+          if (parsed.some((m) => m.id === 'ms_1' || m.name?.includes('Sensor Rig') || m.name?.includes('CETRAN') || m.name?.includes('T1-WP') || m.ownerId)) {
+            return INITIAL_MILESTONES;
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
       }
     }
     return INITIAL_MILESTONES;
@@ -280,7 +303,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.CALENDAR_EVENTS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: CalendarEvent[] = JSON.parse(saved);
+          if (parsed.some((e) => e.title?.includes('CETRAN') || e.title?.includes('Orin Perception'))) {
+            return INITIAL_CALENDAR_EVENTS;
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
       }
     }
     return INITIAL_CALENDAR_EVENTS;
@@ -290,7 +319,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.QUESTIONS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: Question[] = JSON.parse(saved);
+          if (parsed.some((q) => q.title?.includes('CAN bus') || q.title?.includes('ROS2 camera'))) {
+            return INITIAL_QUESTIONS;
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
       }
     }
     return INITIAL_QUESTIONS;
@@ -402,24 +437,26 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const interval = setInterval(checkAndReconcile, 30000);
     window.addEventListener('focus', checkAndReconcile);
 
-    // Optional background sync from Supabase API when available
+    // Production Supabase sync on mount (Supabase as source of truth)
     fetch('/api/sync')
       .then((res) => (res.ok ? res.json() : null))
       .then((payload) => {
         if (payload?.success && payload?.data) {
           const d = payload.data;
-          if (d.users?.length && !localStorage.getItem(STORAGE_KEYS.USERS)) {
+          if (d.users?.length) {
             const { reconciled } = reconcileUsersReturnDate(d.users);
             setUsers(reconciled);
           }
-          if (d.workingAreas?.length && !localStorage.getItem(STORAGE_KEYS.WORKING_AREAS)) setWorkingAreas(d.workingAreas);
-          if (d.actions?.length && !localStorage.getItem(STORAGE_KEYS.ACTIONS)) setActions(d.actions);
-          if (d.kpis?.length && !localStorage.getItem(STORAGE_KEYS.KPIS)) setKpis(d.kpis);
-          if (d.milestones?.length && !localStorage.getItem(STORAGE_KEYS.MILESTONES)) setMilestones(d.milestones);
-          if (d.calendarCategories?.length && !localStorage.getItem(STORAGE_KEYS.CALENDAR_CATEGORIES)) setCalendarCategories(d.calendarCategories);
-          if (d.calendarEvents?.length && !localStorage.getItem(STORAGE_KEYS.CALENDAR_EVENTS)) setCalendarEvents(d.calendarEvents);
-          if (d.questions?.length && !localStorage.getItem(STORAGE_KEYS.QUESTIONS)) setQuestions(d.questions);
-          if (d.questionAnswers?.length && !localStorage.getItem(STORAGE_KEYS.QUESTION_ANSWERS)) setQuestionAnswers(d.questionAnswers);
+          if (d.workingAreas?.length) setWorkingAreas(d.workingAreas);
+          if (d.actions?.length) setActions(d.actions);
+          if (d.kpis?.length) setKpis(d.kpis);
+          if (d.milestones?.length) setMilestones(d.milestones);
+          if (d.calendarCategories?.length) setCalendarCategories(d.calendarCategories);
+          if (d.calendarEvents?.length) setCalendarEvents(d.calendarEvents);
+          if (d.questions?.length) setQuestions(d.questions);
+          if (d.questionAnswers?.length) setQuestionAnswers(d.questionAnswers);
+          if (d.notifications?.length) setNotifications(d.notifications);
+          if (d.auditLogs?.length) setAuditLogs(d.auditLogs);
         }
       })
       .catch((err) => {
@@ -499,6 +536,27 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   };
 
+  // Production Supabase API Dispatch Helpers
+  const apiPost = (url: string, data: any) => {
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch((err) => console.error(`Failed POST to ${url}:`, err));
+  };
+
+  const apiPatch = (url: string, data: any) => {
+    fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }).catch((err) => console.error(`Failed PATCH to ${url}:`, err));
+  };
+
+  const apiDelete = (url: string) => {
+    fetch(url, { method: 'DELETE' }).catch((err) => console.error(`Failed DELETE to ${url}:`, err));
+  };
+
   const addUser = (user: User) => {
     setUsers((prev) => [...prev, user]);
     logAudit({ action: 'created_user', targetType: 'user', targetId: user.id, details: `Registered ${user.email}` });
@@ -511,6 +569,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (currentUser?.id === userId) {
       setCurrentUserState((prev) => ({ ...prev, ...partial }));
     }
+    apiPatch(`/api/users/${userId}`, partial);
     logAudit({ action: 'updated_user', targetType: 'user', targetId: userId, details: `Updated user profile attributes` });
   };
 
@@ -589,6 +648,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setWorkingAreas((prev) => [...prev, newArea]);
+    apiPost('/api/working-areas', newArea);
     logAudit({ action: 'created_working_area', targetType: 'working_area', targetId: newArea.id, details: `Created area ${name}` });
   };
 
@@ -606,6 +666,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           : w
       )
     );
+    apiPatch(`/api/working-areas/${id}`, { name, description, isActive });
     logAudit({ action: 'updated_working_area', targetType: 'working_area', targetId: id, details: `Updated area ${name}` });
   };
 
@@ -634,6 +695,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     };
 
     setActions((prev) => [newAction, ...prev]);
+    apiPost('/api/actions', newAction);
     logAudit({ action: 'created_action', targetType: 'action', targetId: newAction.id, details: `Created action "${data.title}"` });
 
     if (data.ownerId !== currentUser?.id) {
@@ -665,6 +727,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       })
     );
 
+    apiPatch(`/api/actions/${id}`, partial);
     logAudit({ action: 'updated_action', targetType: 'action', targetId: id, details: `Updated action ${id}` });
   };
 
@@ -688,6 +751,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         };
       })
     );
+
+    apiPatch(`/api/actions/${id}`, {
+      status: 'completed',
+      completedBy: actorId,
+      completionComment: comment?.trim() || undefined,
+      completionOutput: output?.trim() || undefined,
+    });
 
     const historyEntry: CompletionHistoryEntry = {
       id: `ch_${Date.now()}`,
@@ -738,6 +808,8 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       })
     );
 
+    apiPatch(`/api/actions/${id}`, { status: 'in_progress' });
+
     const historyEntry: CompletionHistoryEntry = {
       id: `ch_${Date.now()}`,
       actionId: id,
@@ -770,6 +842,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const deleteAction = (id: string) => {
     const target = actions.find((a) => a.id === id);
     setActions((prev) => prev.filter((a) => a.id !== id));
+    apiDelete(`/api/actions/${id}`);
     if (target) {
       logAudit({ action: 'deleted_action', targetType: 'action', targetId: id, details: `Deleted action "${target.title}"` });
     }
@@ -918,6 +991,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setKpis((prev) => [...prev, newKpi]);
+    apiPost('/api/kpis', newKpi);
     logAudit({ action: 'created_kpi', targetType: 'kpi', targetId: newKpi.id, details: `Created KPI "${data.name}"` });
     return newKpi;
   };
@@ -926,12 +1000,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setKpis((prev) =>
       prev.map((k) => (k.id === id ? { ...k, ...partial, updatedAt: new Date().toISOString() } : k))
     );
+    apiPatch(`/api/kpis/${id}`, partial);
     logAudit({ action: 'updated_kpi', targetType: 'kpi', targetId: id, details: `Updated KPI ${id}` });
   };
 
   const deleteKPI = (id: string) => {
     setKpis((prev) => prev.filter((k) => k.id !== id));
     setMilestones((prev) => prev.filter((m) => m.kpiId !== id));
+    apiDelete(`/api/kpis/${id}`);
     logAudit({ action: 'deleted_kpi', targetType: 'kpi', targetId: id, details: `Deleted KPI and linked milestones` });
   };
 
@@ -942,6 +1018,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     description?: string;
     workingAreaId?: string;
     ownerId?: string;
+    schedule?: string;
     targetDate?: string;
     status?: MilestoneStatus;
   }) => {
@@ -952,6 +1029,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       description: data.description,
       workingAreaId: data.workingAreaId,
       ownerId: data.ownerId,
+      schedule: data.schedule,
       targetDate: data.targetDate,
       status: data.status || 'upcoming',
       createdBy: currentUser?.id || 'system',
@@ -959,6 +1037,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setMilestones((prev) => [...prev, newMilestone]);
+    apiPost('/api/milestones', newMilestone);
     logAudit({ action: 'created_milestone', targetType: 'milestone', targetId: newMilestone.id, details: `Created milestone "${data.name}"` });
     return newMilestone;
   };
@@ -976,6 +1055,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         return updated;
       })
     );
+    apiPatch(`/api/milestones/${id}`, partial);
     logAudit({ action: 'updated_milestone', targetType: 'milestone', targetId: id, details: `Updated milestone ${id}` });
   };
 
@@ -991,6 +1071,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const deleteMilestone = (id: string) => {
     setMilestones((prev) => prev.filter((m) => m.id !== id));
+    apiDelete(`/api/milestones/${id}`);
     logAudit({ action: 'deleted_milestone', targetType: 'milestone', targetId: id, details: `Deleted milestone ${id}` });
   };
 
@@ -1026,6 +1107,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setCalendarCategories((prev) => [...prev, newCat]);
+    apiPost('/api/calendar/categories', newCat);
     logAudit({ action: 'created_calendar_category', targetType: 'calendar_category', targetId: newCat.id, details: `Created category ${name}` });
     return newCat;
   };
@@ -1034,6 +1116,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setCalendarCategories((prev) =>
       prev.map((c) => (c.id === id ? { ...c, ...partial, updatedAt: new Date().toISOString() } : c))
     );
+    apiPatch(`/api/calendar/categories/${id}`, partial);
     logAudit({ action: 'updated_calendar_category', targetType: 'calendar_category', targetId: id, details: `Updated category ${id}` });
   };
 
@@ -1046,6 +1129,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setCalendarEvents((prev) => [...prev, newEvent]);
+    apiPost('/api/calendar/events', newEvent);
     logAudit({ action: 'created_event', targetType: 'event', targetId: newEvent.id, details: `Created event "${newEvent.title}"` });
 
     // Notify participants
@@ -1069,11 +1153,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setCalendarEvents((prev) =>
       prev.map((e) => (e.id === id ? { ...e, ...partial, updatedAt: new Date().toISOString() } : e))
     );
+    apiPatch(`/api/calendar/events/${id}`, partial);
     logAudit({ action: 'updated_event', targetType: 'event', targetId: id, details: `Updated event ${id}` });
   };
 
   const deleteCalendarEvent = (id: string) => {
     setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
+    apiDelete(`/api/calendar/events/${id}`);
     logAudit({ action: 'deleted_event', targetType: 'event', targetId: id, details: `Deleted event ${id}` });
   };
 
@@ -1100,6 +1186,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setQuestions((prev) => [newQuestion, ...prev]);
+    apiPost('/api/questions', newQuestion);
     logAudit({ action: 'created_question', targetType: 'question', targetId: newQuestion.id, details: `Created question "${data.title}"` });
     return newQuestion;
   };
@@ -1108,6 +1195,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setQuestions((prev) =>
       prev.map((q) => (q.id === id ? { ...q, ...partial, updatedAt: new Date().toISOString() } : q))
     );
+    apiPatch(`/api/questions/${id}`, partial);
     logAudit({ action: 'updated_question', targetType: 'question', targetId: id, details: `Updated question ${id}` });
   };
 
@@ -1122,6 +1210,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updatedAt: new Date().toISOString(),
     };
     setQuestionAnswers((prev) => [...prev, newAnswer]);
+    apiPost(`/api/questions/${questionId}/answers`, newAnswer);
 
     // Update question status to 'in_discussion' or 'answered' if open
     setQuestions((prev) =>
@@ -1167,6 +1256,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           : q
       )
     );
+    apiPatch(`/api/questions/${questionId}`, { acceptedAnswerId: answerId, status: 'answered' });
     logAudit({ action: 'accepted_answer', targetType: 'question', targetId: questionId, details: `Accepted answer ${answerId}` });
   };
 
@@ -1184,6 +1274,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           : q
       )
     );
+    apiPatch(`/api/questions/${id}`, { status: 'resolved', acceptedAnswerId });
     logAudit({ action: 'resolved_question', targetType: 'question', targetId: id, details: `Resolved question` });
   };
 
@@ -1200,12 +1291,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           : q
       )
     );
+    apiPatch(`/api/questions/${id}`, { status: 'in_discussion' });
     logAudit({ action: 'reopened_question', targetType: 'question', targetId: id, details: `Reopened question` });
   };
 
   const deleteQuestion = (id: string) => {
     setQuestions((prev) => prev.filter((q) => q.id !== id));
     setQuestionAnswers((prev) => prev.filter((a) => a.questionId !== id));
+    apiDelete(`/api/questions/${id}`);
     logAudit({ action: 'deleted_question', targetType: 'question', targetId: id, details: `Deleted question` });
   };
 

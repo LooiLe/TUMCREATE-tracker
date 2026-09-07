@@ -54,6 +54,7 @@ export interface User {
   skills?: string[];
   password?: string;
   createdAt?: string;
+  primaryWorkingAreaId?: string;
   isResigned?: boolean;
   resignedDate?: string; // YYYY-MM-DD
   resignationReason?: string;
@@ -196,6 +197,7 @@ export interface Milestone {
   description?: string;
   workingAreaId?: string;
   ownerId?: string;
+  schedule?: string; // e.g. "Year 1 – Year 3 (Stage 1)"
   targetDate?: string; // YYYY-MM-DD
   status: MilestoneStatus;
   createdBy: string;

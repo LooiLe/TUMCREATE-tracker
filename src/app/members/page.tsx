@@ -32,7 +32,9 @@ import {
   FileCheck2,
   Tag,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  Layers,
+  Target
 } from 'lucide-react';
 
 export default function MembersPage() {
@@ -44,12 +46,15 @@ export default function MembersPage() {
     reinstateMember,
     updateUser,
     actions,
-    workingAreas
+    workingAreas,
+    kpis
   } = useStore();
 
+  const [viewMode, setViewMode] = useState<'working_area' | 'grid'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('all');
+  const [selectedAreaFilter, setSelectedAreaFilter] = useState<string>('all');
 
   // Status edit modal (supports self and teammate editing)
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -57,6 +62,7 @@ export default function MembersPage() {
   const [statusDraft, setStatusDraft] = useState<AvailabilityStatus>(currentUser?.availabilityStatus || 'active');
   const [noteDraft, setNoteDraft] = useState(currentUser?.availabilityNote || '');
   const [returnDateDraft, setReturnDateDraft] = useState(currentUser?.returnDate || '');
+  const [areaDraft, setAreaDraft] = useState<string>(currentUser?.primaryWorkingAreaId || '');
 
   // Record Resignation Modal
   const [isResignModalOpen, setIsResignModalOpen] = useState(false);
@@ -92,6 +98,13 @@ export default function MembersPage() {
     return activeMembers.filter((u) => {
       if (selectedStatusFilter !== 'all' && u.availabilityStatus !== selectedStatusFilter) return false;
       if (selectedRoleFilter !== 'all' && u.role !== selectedRoleFilter) return false;
+      if (selectedAreaFilter !== 'all') {
+        if (selectedAreaFilter === 'unassigned') {
+          if (u.primaryWorkingAreaId) return false;
+        } else if (u.primaryWorkingAreaId !== selectedAreaFilter) {
+          return false;
+        }
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const nameMatch = u.name.toLowerCase().includes(q);
@@ -100,11 +113,12 @@ export default function MembersPage() {
         const noteMatch = u.availabilityNote?.toLowerCase().includes(q);
         const titleMatch = u.title?.toLowerCase().includes(q);
         const idMatch = u.institutionalId?.toLowerCase().includes(q);
-        if (!nameMatch && !emailMatch && !roleMatch && !noteMatch && !titleMatch && !idMatch) return false;
+        const areaMatch = workingAreas.find((w) => w.id === u.primaryWorkingAreaId)?.name.toLowerCase().includes(q);
+        if (!nameMatch && !emailMatch && !roleMatch && !noteMatch && !titleMatch && !idMatch && !areaMatch) return false;
       }
       return true;
     });
-  }, [activeMembers, selectedStatusFilter, selectedRoleFilter, searchQuery]);
+  }, [activeMembers, selectedStatusFilter, selectedRoleFilter, selectedAreaFilter, searchQuery, workingAreas]);
 
   // Filtered resigned members (also respects search and role filter)
   const filteredResignedMembers = useMemo(() => {
@@ -139,6 +153,7 @@ export default function MembersPage() {
     setStatusDraft(member.availabilityStatus);
     setNoteDraft(member.availabilityNote || '');
     setReturnDateDraft(member.returnDate || '');
+    setAreaDraft(member.primaryWorkingAreaId || '');
     setIsStatusModalOpen(true);
   };
 
@@ -146,6 +161,9 @@ export default function MembersPage() {
     e.preventDefault();
     if (targetMember) {
       updateMemberAvailability(targetMember.id, statusDraft, noteDraft, returnDateDraft);
+      if (areaDraft !== (targetMember.primaryWorkingAreaId || '')) {
+        updateUser(targetMember.id, { primaryWorkingAreaId: areaDraft || undefined });
+      }
     }
     setIsStatusModalOpen(false);
   };
@@ -342,12 +360,26 @@ export default function MembersPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by member name, role, email, institutional ID, or notes..."
+              placeholder="Search by member name, role, email, institutional ID, or working area..."
               className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto text-xs">
+          <div className="flex items-center gap-2 w-full sm:w-auto text-xs flex-wrap sm:flex-nowrap">
+            <select
+              value={selectedAreaFilter}
+              onChange={(e) => setSelectedAreaFilter(e.target.value)}
+              className="w-full sm:w-auto px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+            >
+              <option value="all">All Working Areas</option>
+              {workingAreas.map((w, idx) => (
+                <option key={w.id} value={w.id}>
+                  Track {idx + 1}: {w.name.slice(0, 22)}...
+                </option>
+              ))}
+              <option value="unassigned">Cross-Track / General</option>
+            </select>
+
             <select
               value={selectedStatusFilter}
               onChange={(e) => setSelectedStatusFilter(e.target.value)}
@@ -375,8 +407,8 @@ export default function MembersPage() {
           </div>
         </div>
 
-        {/* Section 1: Active Members Header */}
-        <div className="flex items-center justify-between mb-3">
+        {/* Section 1: Active Members Header with View Mode Switcher */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
               <Users className="w-4 h-4 text-blue-600" />
@@ -386,142 +418,306 @@ export default function MembersPage() {
               ({filteredActiveMembers.length} {filteredActiveMembers.length === 1 ? 'member' : 'members'})
             </span>
           </div>
+
+          {/* View Mode Toggle */}
+          <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700/80 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setViewMode('working_area')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === 'working_area'
+                  ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Grouped by Working Area</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>All Members Grid</span>
+            </button>
+          </div>
         </div>
 
-        {/* Active Members Cards Grid */}
-        {filteredActiveMembers.length === 0 ? (
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-zinc-500 dark:text-zinc-400 mb-10">
-            <p className="text-sm font-medium">No active team members match the current filter criteria.</p>
-            <p className="text-xs text-zinc-400 mt-1">Try adjusting your search query or status filter.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
-            {filteredActiveMembers.map((member) => {
-              const statusConfig = AVAILABILITY_LABELS[member.availabilityStatus] || AVAILABILITY_LABELS.active;
-              const memberActions = actions.filter((a) => a.ownerId === member.id && a.status !== 'completed');
-              const completedActions = actions.filter((a) => a.ownerId === member.id && a.status === 'completed');
+        {/* Member Card Component Renderer */}
+        {(() => {
+          const renderMemberCard = (member: User) => {
+            const statusConfig = AVAILABILITY_LABELS[member.availabilityStatus] || AVAILABILITY_LABELS.active;
+            const memberActions = actions.filter((a) => a.ownerId === member.id && a.status !== 'completed');
+            const completedActions = actions.filter((a) => a.ownerId === member.id && a.status === 'completed');
+            const memberArea = workingAreas.find((w) => w.id === member.primaryWorkingAreaId);
+            const areaIdx = workingAreas.findIndex((w) => w.id === member.primaryWorkingAreaId);
 
-              return (
-                <div
-                  key={member.id}
-                  className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Top Row: Avatar + Name + Status */}
-                    <div className="flex items-start gap-3">
-                      <div className="relative shrink-0">
-                        <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm border border-zinc-200 dark:border-zinc-700 shadow-xs overflow-hidden">
-                          {member.avatarUrl ? (
-                            <img src={member.avatarUrl} alt={member.name} className="w-full h-full object-cover" />
-                          ) : (
-                            member.name.charAt(0)
-                          )}
-                        </div>
-                        <span
-                          className="absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white dark:ring-zinc-900"
-                          style={{ backgroundColor: statusConfig.color }}
-                          title={statusConfig.label}
-                        />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <h3 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
-                            {member.name}
-                          </h3>
-                          {member.isAdministrator && (
-                            <span className="text-[9px] bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300 font-bold px-1.5 py-0.2 rounded">
-                              Admin
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
-                          {ROLE_LABELS[member.role]}
-                        </div>
-
-                        {member.title && (
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                            {member.title}
-                          </div>
-                        )}
-                        {member.institutionalId && (
-                          <div className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                            ID: {member.institutionalId}
-                          </div>
+            return (
+              <div
+                key={member.id}
+                className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  {/* Top Row: Avatar + Name + Status */}
+                  <div className="flex items-start gap-3">
+                    <div className="relative shrink-0">
+                      <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm border border-zinc-200 dark:border-zinc-700 shadow-xs overflow-hidden">
+                        {member.avatarUrl ? (
+                          <img src={member.avatarUrl} alt={member.name} className="w-full h-full object-cover" />
+                        ) : (
+                          member.name.charAt(0)
                         )}
                       </div>
+                      <span
+                        className="absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white dark:ring-zinc-900"
+                        style={{ backgroundColor: statusConfig.color }}
+                        title={statusConfig.label}
+                      />
                     </div>
 
-                    {/* Status Banner */}
-                    <div className="mt-3.5 p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-850/50 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusConfig.badgeClass}`}>
-                          <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusConfig.color }} />
-                          {statusConfig.label}
-                        </span>
-
-                        <div className="flex items-center gap-1.5">
-                          {member.returnDate && (
-                            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
-                              Returns {member.returnDate}
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openStatusModalFor(member)}
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
-                            title={`Update availability status for ${member.name}`}
-                          >
-                            <Edit2 className="w-2.5 h-2.5" />
-                            <span>Update</span>
-                          </button>
-                        </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
+                          {member.name}
+                        </h3>
+                        {member.isAdministrator && (
+                          <span className="text-[9px] bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300 font-bold px-1.5 py-0.2 rounded">
+                            Admin
+                          </span>
+                        )}
                       </div>
 
-                      {member.availabilityNote ? (
-                        <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-1.5 italic leading-relaxed">
-                          &ldquo;{member.availabilityNote}&rdquo;
-                        </p>
-                      ) : (
-                        <p className="text-[11px] text-zinc-400 mt-1 italic">
-                          No additional note provided.
-                        </p>
+                      <div className="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
+                        {ROLE_LABELS[member.role]}
+                      </div>
+
+                      {member.title && (
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                          {member.title}
+                        </div>
+                      )}
+                      {member.institutionalId && (
+                        <div className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                          ID: {member.institutionalId}
+                        </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Footer: Email, Active Actions, and Departure Trigger */}
-                  <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-                    <a
-                      href={`mailto:${member.email}`}
-                      className="inline-flex items-center gap-1 hover:text-blue-600 transition-colors text-[11px]"
-                    >
-                      <Mail className="w-3 h-3" />
-                      <span className="truncate max-w-[120px] sm:max-w-[140px]">{member.email}</span>
-                    </a>
+                  {/* Working Area Badge */}
+                  <div className="mt-2.5">
+                    {memberArea ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 px-2 py-0.5 rounded-md truncate max-w-full"
+                        title={`Assigned to Track ${areaIdx + 1}: ${memberArea.name}`}
+                      >
+                        <Layers className="w-3 h-3 text-blue-500 shrink-0" />
+                        <span className="truncate">Track {areaIdx + 1}: {memberArea.name.split(' ')[0]} {memberArea.name.split(' ')[1] || ''}...</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-2 py-0.5 rounded-md">
+                        <Layers className="w-3 h-3 text-zinc-400 shrink-0" />
+                        <span>Cross-Track / General</span>
+                      </span>
+                    )}
+                  </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300" title={`${completedActions.length} deliverables completed`}>
-                        {memberActions.length} active
+                  {/* Status Banner */}
+                  <div className="mt-3 p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-850/50 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusConfig.badgeClass}`}>
+                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusConfig.color }} />
+                        {statusConfig.label}
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={() => openResignModalFor(member)}
-                        className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 px-1.5 py-0.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                        title={`Record departure / mark ${member.name} as resigned`}
-                      >
-                        <UserMinus className="w-2.5 h-2.5" />
-                        <span className="hidden sm:inline">Depart</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {member.returnDate && (
+                          <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
+                            Returns {member.returnDate}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openStatusModalFor(member)}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                          title={`Update availability status or working area for ${member.name}`}
+                        >
+                          <Edit2 className="w-2.5 h-2.5" />
+                          <span>Update</span>
+                        </button>
+                      </div>
                     </div>
+
+                    {member.availabilityNote ? (
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-1.5 italic leading-relaxed">
+                        &ldquo;{member.availabilityNote}&rdquo;
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-zinc-400 mt-1 italic">
+                        No additional note provided.
+                      </p>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+
+                {/* Footer: Email, Active Actions, and Departure Trigger */}
+                <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                  <a
+                    href={`mailto:${member.email}`}
+                    className="inline-flex items-center gap-1 hover:text-blue-600 transition-colors text-[11px]"
+                  >
+                    <Mail className="w-3 h-3" />
+                    <span className="truncate max-w-[120px] sm:max-w-[140px]">{member.email}</span>
+                  </a>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300" title={`${completedActions.length} deliverables completed`}>
+                      {memberActions.length} active
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => openResignModalFor(member)}
+                      className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 px-1.5 py-0.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      title={`Record departure / mark ${member.name} as resigned`}
+                    >
+                      <UserMinus className="w-2.5 h-2.5" />
+                      <span className="hidden sm:inline">Depart</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          };
+
+          if (filteredActiveMembers.length === 0) {
+            return (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-zinc-500 dark:text-zinc-400 mb-10">
+                <p className="text-sm font-medium">No active team members match the current filter criteria.</p>
+                <p className="text-xs text-zinc-400 mt-1">Try adjusting your search query, status filter, or working area filter.</p>
+              </div>
+            );
+          }
+
+          if (viewMode === 'grid') {
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
+                {filteredActiveMembers.map((member) => renderMemberCard(member))}
+              </div>
+            );
+          }
+
+          // Grouped by Working Area View
+          return (
+            <div className="space-y-6 mb-12">
+              {workingAreas.map((area, idx) => {
+                const areaMembers = filteredActiveMembers.filter((m) => m.primaryWorkingAreaId === area.id);
+                const kpiForArea = kpis[idx];
+
+                // If filtering by a specific area and this isn't it, skip
+                if (selectedAreaFilter !== 'all' && selectedAreaFilter !== area.id) {
+                  return null;
+                }
+
+                return (
+                  <div
+                    key={area.id}
+                    id={`area-${area.id}`}
+                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs transition-all"
+                  >
+                    {/* Track Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-zinc-100 dark:border-zinc-800">
+                      <div className="flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">
+                          <Layers className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300">
+                              Track {idx + 1}
+                            </span>
+                            <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
+                              {area.name}
+                            </h3>
+                          </div>
+                          {area.description && (
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-3xl">
+                              {area.description}
+                            </p>
+                          )}
+                          {kpiForArea && (
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1.5 flex items-center gap-1.5">
+                              <Target className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                              <span><strong>Corresponding KPI:</strong> {kpiForArea.name}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                          {areaMembers.length} {areaMembers.length === 1 ? 'member' : 'members'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Area Members Cards Grid */}
+                    {areaMembers.length === 0 ? (
+                      <div className="py-6 px-4 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-center text-xs text-zinc-400">
+                        No team members currently assigned to this research working area.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {areaMembers.map((member) => renderMemberCard(member))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Cross-Track / Leadership Section */}
+              {(() => {
+                if (selectedAreaFilter !== 'all' && selectedAreaFilter !== 'unassigned') {
+                  return null;
+                }
+                const unassignedMembers = filteredActiveMembers.filter((m) => !m.primaryWorkingAreaId);
+                if (unassignedMembers.length === 0) return null;
+
+                return (
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-zinc-100 dark:border-zinc-800">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-300">
+                            General
+                          </span>
+                          <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
+                            Project Leadership & Cross-Track Members
+                          </h3>
+                        </div>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                          Members coordinating across all project tracks and research working areas.
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 self-start sm:self-center">
+                        {unassignedMembers.length} {unassignedMembers.length === 1 ? 'member' : 'members'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {unassignedMembers.map((member) => renderMemberCard(member))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          );
+        })()}
 
         {/* DIVIDER BETWEEN ACTIVE AND RESIGNED SECTIONS */}
         <div id="resigned-members-section" className="relative my-8 pt-6 border-t-2 border-dashed border-zinc-200 dark:border-zinc-800">
@@ -861,6 +1057,27 @@ export default function MembersPage() {
                   placeholder="e.g. In CREATE Tower Lab B, or Working remotely"
                   className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Assigned Working Area / Research Track
+                </label>
+                <select
+                  value={areaDraft}
+                  onChange={(e) => setAreaDraft(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">-- Cross-Track / General Leadership --</option>
+                  {workingAreas.map((w, idx) => (
+                    <option key={w.id} value={w.id}>
+                      Track {idx + 1}: {w.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-zinc-400 mt-1">
+                  Groups this member under their corresponding research track and KPI dashboard.
+                </p>
               </div>
 
               {(statusDraft === 'vacation' || statusDraft === 'away' || statusDraft === 'on_leave' || statusDraft === 'sick') && (

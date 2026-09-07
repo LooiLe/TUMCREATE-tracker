@@ -1,0 +1,101 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { ActionPriority, ActionStatus } from '@prisma/client';
+
+export const dynamic = 'force-dynamic';
+
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
+
+// PATCH /api/actions/[id]
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    const body = await request.json();
+    const {
+      title,
+      notes,
+      ownerId,
+      workingAreaId,
+      priority,
+      status,
+      dueDate,
+      completedBy,
+      completionComment,
+      completionOutput,
+    } = body;
+
+    const data: any = {};
+    if (title !== undefined) data.title = title.trim();
+    if (notes !== undefined) data.notes = notes ? notes.trim() : null;
+    if (ownerId !== undefined) data.ownerId = ownerId;
+    if (workingAreaId !== undefined) data.workingAreaId = workingAreaId;
+    if (priority !== undefined) data.priority = priority as ActionPriority;
+    if (dueDate !== undefined) data.dueDate = dueDate || null;
+
+    if (status !== undefined) {
+      data.status = status as ActionStatus;
+      if (status === 'completed') {
+        data.completedAt = new Date();
+        if (completedBy !== undefined) data.completedBy = completedBy;
+        if (completionComment !== undefined) data.completionComment = completionComment;
+        if (completionOutput !== undefined) data.completionOutput = completionOutput;
+      } else {
+        data.completedAt = null;
+        data.completedBy = null;
+      }
+    } else {
+      if (completedBy !== undefined) data.completedBy = completedBy;
+      if (completionComment !== undefined) data.completionComment = completionComment;
+      if (completionOutput !== undefined) data.completionOutput = completionOutput;
+    }
+
+    const updated = await prisma.actionItem.update({
+      where: { id },
+      data,
+      include: {
+        owner: { select: { id: true, name: true, email: true, role: true, availabilityStatus: true } },
+        workingArea: { select: { id: true, name: true } },
+      },
+    });
+
+    const formatted = {
+      id: updated.id,
+      title: updated.title,
+      notes: updated.notes || undefined,
+      ownerId: updated.ownerId,
+      owner: updated.owner,
+      workingAreaId: updated.workingAreaId,
+      workingArea: updated.workingArea,
+      priority: updated.priority,
+      status: updated.status,
+      dueDate: updated.dueDate || undefined,
+      createdBy: updated.createdBy,
+      createdAt: updated.createdAt.toISOString(),
+      updatedAt: updated.updatedAt.toISOString(),
+      completedAt: updated.completedAt ? updated.completedAt.toISOString() : undefined,
+      completedBy: updated.completedBy || undefined,
+      completionComment: updated.completionComment || undefined,
+      completionOutput: updated.completionOutput || undefined,
+    };
+
+    return NextResponse.json({ success: true, data: formatted });
+  } catch (err: any) {
+    console.error('Error updating action:', err);
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
+
+// DELETE /api/actions/[id]
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    await prisma.actionItem.delete({
+      where: { id },
+    });
+    return NextResponse.json({ success: true, message: 'Action deleted from Supabase' });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
