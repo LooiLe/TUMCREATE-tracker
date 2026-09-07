@@ -170,7 +170,6 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       }
 
       const authenticatedUser: User = data.user;
-      addUser(authenticatedUser);
       setCurrentUser(authenticatedUser);
       logAudit({
         action: 'login_email_code',

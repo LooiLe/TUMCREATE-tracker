@@ -183,7 +183,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: User[] = JSON.parse(saved);
-          return Array.isArray(parsed) ? parsed : [];
+          if (Array.isArray(parsed)) {
+            const seen = new Set<string>();
+            return parsed.filter((u) => {
+              if (!u.id || seen.has(u.id)) return false;
+              seen.add(u.id);
+              return true;
+            });
+          }
         } catch (e) { console.error(e); }
       }
     }
@@ -429,7 +436,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         if (payload?.success && payload?.data) {
           const d = payload.data;
           if (Array.isArray(d.users)) {
-            const { reconciled } = reconcileUsersReturnDate(d.users);
+            const seen = new Set<string>();
+            const uniqueUsers = d.users.filter((u: User) => {
+              if (!u.id || seen.has(u.id)) return false;
+              seen.add(u.id);
+              return true;
+            });
+            const { reconciled } = reconcileUsersReturnDate(uniqueUsers);
             setUsers(reconciled);
             // Reconcile active session with live database
             setCurrentUserState((curr) => {
@@ -560,7 +573,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const addUser = (user: User) => {
-    setUsers((prev) => [...prev, user]);
+    setUsers((prev) => {
+      const exists = prev.some((u) => u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase());
+      if (exists) {
+        return prev.map((u) => (u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase() ? { ...u, ...user } : u));
+      }
+      return [...prev, user];
+    });
     apiPost('/api/users', user);
     logAudit({ action: 'created_user', targetType: 'user', targetId: user.id, details: `Registered ${user.email}` });
   };
