@@ -49,6 +49,8 @@ interface StoreContextType {
   updateUser: (userId: string, partial: Partial<User>) => void;
   updateAvailabilityStatus: (status: AvailabilityStatus, note?: string, returnDate?: string) => void;
   updateMemberAvailability: (userId: string, status: AvailabilityStatus, note?: string, returnDate?: string) => void;
+  markMemberResigned: (userId: string, data: { resignedDate: string; resignationReason?: string; contributionsSummary?: string }) => void;
+  reinstateMember: (userId: string) => void;
 
   workingAreas: WorkingArea[];
   createWorkingArea: (name: string, description?: string) => void;
@@ -167,7 +169,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.USERS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: User[] = JSON.parse(saved);
+          const missing = INITIAL_USERS.filter((iu) => !parsed.some((p) => p.id === iu.id));
+          if (missing.length > 0) {
+            return [...parsed, ...missing];
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
       }
     }
     return INITIAL_USERS;
@@ -197,20 +206,21 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.ACTIONS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: ActionItem[] = JSON.parse(saved);
+          const missing = INITIAL_ACTIONS.filter((ia) => !parsed.some((p) => p.id === ia.id));
+          if (missing.length > 0) {
+            return [...parsed, ...missing];
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
       }
     }
     return INITIAL_ACTIONS;
   });
 
   const [completionHistory, setCompletionHistory] = useState<CompletionHistoryEntry[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(STORAGE_KEYS.COMPLETION_HISTORY);
-      if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
-      }
-    }
-    return INITIAL_ACTIONS.filter((a) => a.status === 'completed').map((a) => ({
+    const defaultEntries = INITIAL_ACTIONS.filter((a) => a.status === 'completed').map((a) => ({
       id: `ch_${a.id}`,
       actionId: a.id,
       actorId: a.completedBy || a.ownerId,
@@ -220,6 +230,20 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       completedAt: a.completedAt || a.updatedAt,
       createdAt: a.completedAt || a.updatedAt,
     }));
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_KEYS.COMPLETION_HISTORY);
+      if (saved) {
+        try {
+          const parsed: CompletionHistoryEntry[] = JSON.parse(saved);
+          const missing = defaultEntries.filter((de) => !parsed.some((p) => p.actionId === de.actionId));
+          if (missing.length > 0) {
+            return [...parsed, ...missing];
+          }
+          return parsed;
+        } catch (e) { console.error(e); }
+      }
+    }
+    return defaultEntries;
   });
 
   const [kpis, setKpis] = useState<KPI[]>(() => {
@@ -510,6 +534,46 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       targetType: 'user',
       targetId: userId,
       details: `${currentUser ? currentUser.name : 'User'} updated ${targetName}'s status to ${status}${note ? ` ("${note}")` : ''}${returnDate && !isReturningToActive ? ` (Return: ${returnDate})` : ''}`,
+    });
+  };
+
+  const markMemberResigned = (
+    userId: string,
+    data: { resignedDate: string; resignationReason?: string; contributionsSummary?: string }
+  ) => {
+    const targetUser = users.find((u) => u.id === userId);
+    const updated: Partial<User> = {
+      isResigned: true,
+      resignedDate: data.resignedDate,
+      resignationReason: data.resignationReason || '',
+      contributionsSummary: data.contributionsSummary || '',
+      availabilityStatus: 'away',
+      availabilityNote: 'Resigned / Project Alumni',
+      returnDate: undefined,
+    };
+    updateUser(userId, updated);
+    logAudit({
+      action: 'marked_member_resigned',
+      targetType: 'user',
+      targetId: userId,
+      details: `${currentUser ? currentUser.name : 'Admin'} recorded resignation for ${targetUser ? targetUser.name : userId} effective ${data.resignedDate}${data.resignationReason ? ` (${data.resignationReason})` : ''}`,
+    });
+  };
+
+  const reinstateMember = (userId: string) => {
+    const targetUser = users.find((u) => u.id === userId);
+    const updated: Partial<User> = {
+      isResigned: false,
+      availabilityStatus: 'active',
+      availabilityNote: 'Reinstated to project team',
+      returnDate: undefined,
+    };
+    updateUser(userId, updated);
+    logAudit({
+      action: 'reinstated_member',
+      targetType: 'user',
+      targetId: userId,
+      details: `${currentUser ? currentUser.name : 'Admin'} reinstated ${targetUser ? targetUser.name : userId} back to active project team`,
     });
   };
 
@@ -1246,6 +1310,8 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         updateUser,
         updateAvailabilityStatus,
         updateMemberAvailability,
+        markMemberResigned,
+        reinstateMember,
 
         workingAreas,
         createWorkingArea,

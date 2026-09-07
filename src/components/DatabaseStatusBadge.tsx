@@ -15,6 +15,7 @@ export function DatabaseStatusBadge() {
   const [status, setStatus] = useState<DbStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [showFull, setShowFull] = useState(false);
 
   const checkStatus = async () => {
     setLoading(true);
@@ -43,34 +44,58 @@ export function DatabaseStatusBadge() {
   }, []);
 
   return (
-    <div className="fixed bottom-3 right-3 z-50">
-      <div 
-        onClick={() => setExpanded(!expanded)}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer shadow-md transition-all border backdrop-blur-md ${
-          loading
-            ? 'bg-zinc-900/80 text-zinc-300 border-zinc-700'
-            : status?.connected
-            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50 hover:bg-emerald-900/90'
-            : 'bg-rose-950/80 text-rose-300 border-rose-700/50 hover:bg-rose-900/90'
-        }`}
-      >
-        <Database className="w-3.5 h-3.5" />
-        {loading ? (
-          <span className="flex items-center gap-1.5">
-            <RefreshCw className="w-3 h-3 animate-spin" /> Checking DB...
-          </span>
-        ) : status?.connected ? (
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            Supabase DB Connected ({status.latencyMs})
-          </span>
-        ) : (
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-rose-400"></span>
-            DB Disconnected
-          </span>
-        )}
-      </div>
+    <div
+      className="fixed bottom-3 right-3 z-50"
+      onMouseEnter={() => setShowFull(true)}
+      onMouseLeave={() => { if (!expanded) setShowFull(false); }}
+    >
+      {!showFull ? (
+        /* Minimal dot indicator */
+        <button
+          onClick={() => { setShowFull(true); setExpanded(!expanded); }}
+          className={`w-6 h-6 rounded-full flex items-center justify-center shadow-md border transition-all ${
+            loading
+              ? 'bg-zinc-800 border-zinc-600'
+              : status?.connected
+              ? 'bg-emerald-950/80 border-emerald-700/50 hover:bg-emerald-900'
+              : 'bg-rose-950/80 border-rose-700/50 hover:bg-rose-900'
+          }`}
+          title={loading ? 'Checking DB...' : status?.connected ? `DB Connected (${status.latencyMs})` : 'DB Disconnected'}
+        >
+          <span className={`w-2 h-2 rounded-full ${
+            loading ? 'bg-zinc-400 animate-pulse' : status?.connected ? 'bg-emerald-400' : 'bg-rose-400'
+          }`} />
+        </button>
+      ) : (
+        /* Expanded badge */
+        <div
+          onClick={() => setExpanded(!expanded)}
+          className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer shadow-md transition-all border backdrop-blur-md ${
+            loading
+              ? 'bg-zinc-900/80 text-zinc-300 border-zinc-700'
+              : status?.connected
+              ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50 hover:bg-emerald-900/90'
+              : 'bg-rose-950/80 text-rose-300 border-rose-700/50 hover:bg-rose-900/90'
+          }`}
+        >
+          <Database className="w-3.5 h-3.5" />
+          {loading ? (
+            <span className="flex items-center gap-1.5">
+              <RefreshCw className="w-3 h-3 animate-spin" /> Checking DB...
+            </span>
+          ) : status?.connected ? (
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              Supabase DB Connected ({status.latencyMs})
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-400"></span>
+              DB Disconnected
+            </span>
+          )}
+        </div>
+      )}
 
       {expanded && status && (
         <div className="mt-2 p-3 w-72 bg-zinc-900/95 border border-zinc-700/80 rounded-xl shadow-2xl backdrop-blur-md text-xs text-zinc-300 space-y-2">

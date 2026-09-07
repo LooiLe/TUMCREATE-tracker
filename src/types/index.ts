@@ -54,6 +54,10 @@ export interface User {
   skills?: string[];
   password?: string;
   createdAt?: string;
+  isResigned?: boolean;
+  resignedDate?: string; // YYYY-MM-DD
+  resignationReason?: string;
+  contributionsSummary?: string;
 }
 
 export interface WorkingArea {

@@ -77,6 +77,12 @@ export default function ActionsPage() {
   >('priority_desc');
   const [isCompletedOpen, setIsCompletedOpen] = useState(true);
 
+  // Tab Navigation: Active Actions vs History Archive
+  const [activeTab, setActiveTab] = useState<'active' | 'archive'>('active');
+
+  // Show/hide the advanced filter dropdowns
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+
   // Archive & Timeline State
   const archiveQuarters = useMemo(() => getTimelineQuarters(), [getTimelineQuarters]);
   const [selectedArchiveQuarter, setSelectedArchiveQuarter] = useState<string>(archiveQuarters[0] || '2026-Q3');
@@ -277,6 +283,65 @@ export default function ActionsPage() {
     if (!dueDate) return false;
     const today = new Date().toISOString().split('T')[0];
     return dueDate < today;
+  };
+
+  // Relative date formatter — shows "Due in 3 days", "Overdue by 2 weeks" etc.
+  const formatRelativeDate = (dueDate: string, overdue: boolean) => {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    const due = new Date(dueDate + 'T00:00:00');
+    const diffMs = due.getTime() - now.getTime();
+    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return overdue ? 'Overdue today' : 'Due today';
+    if (diffDays === 1) return 'Due tomorrow';
+    if (diffDays === -1) return 'Overdue by 1 day';
+    if (diffDays > 1 && diffDays <= 14) return `Due in ${diffDays} days`;
+    if (diffDays < -1 && diffDays >= -14) return `Overdue by ${Math.abs(diffDays)} days`;
+    if (diffDays > 14 && diffDays <= 30) return `Due in ${Math.ceil(diffDays / 7)} weeks`;
+    if (diffDays < -14 && diffDays >= -30) return `Overdue by ${Math.ceil(Math.abs(diffDays) / 7)} weeks`;
+    // Fallback to date string for > 30 days
+    return overdue ? `Overdue (${dueDate})` : `Due ${dueDate}`;
+  };
+
+  // Quick filter chip handlers — stat card clicks
+  const handleStatCardClick = (type: 'active' | 'urgent' | 'blocked' | 'completed') => {
+    // Reset all filters first
+    setSelectedOwnerId('all');
+    setSelectedWorkingAreaId('all');
+    setSelectedPriority('all');
+    setSelectedStatus('all');
+    setSearchQuery('');
+
+    switch (type) {
+      case 'active':
+        setActiveTab('active');
+        break;
+      case 'urgent':
+        setActiveTab('active');
+        setSelectedPriority('urgent');
+        break;
+      case 'blocked':
+        setActiveTab('active');
+        setSelectedStatus('blocked');
+        break;
+      case 'completed':
+        setActiveTab('archive');
+        break;
+    }
+  };
+
+  // Check if any quick-filter chip is active
+  const isMyActionsActive = selectedOwnerId === currentUser.id;
+  const isOverdueFilterActive = selectedStatus === 'all' && selectedPriority === 'all' && searchQuery === '__overdue__';
+  const hasActiveFilters = selectedOwnerId !== 'all' || selectedWorkingAreaId !== 'all' || selectedPriority !== 'all' || selectedStatus !== 'all' || searchQuery !== '';
+
+  const clearAllFilters = () => {
+    setSelectedOwnerId('all');
+    setSelectedWorkingAreaId('all');
+    setSelectedPriority('all');
+    setSelectedStatus('all');
+    setSearchQuery('');
   };
 
   // Sort Action Helper
@@ -505,8 +570,8 @@ export default function ActionsPage() {
               {/* Status */}
               {renderStatusBadge(action.status)}
 
-              {/* Working Area */}
-              {area && (
+              {/* Working Area — only show when NOT grouped by area (avoids redundancy) */}
+              {groupBy !== 'area' && area && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
                   <Tag className="w-3 h-3 text-zinc-400" />
                   <span>{area.name}</span>
@@ -527,7 +592,7 @@ export default function ActionsPage() {
                 </span>
               )}
 
-              {/* Due Date */}
+              {/* Due Date — relative formatting */}
               {action.dueDate && (
                 <span
                   className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${
@@ -535,9 +600,10 @@ export default function ActionsPage() {
                       ? 'bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800 font-semibold'
                       : 'text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800/50'
                   }`}
+                  title={action.dueDate}
                 >
                   <Calendar className="w-3 h-3 shrink-0" />
-                  <span>{overdue ? `Overdue (${action.dueDate})` : `Due ${action.dueDate}`}</span>
+                  <span>{formatRelativeDate(action.dueDate, overdue)}</span>
                 </span>
               )}
 
@@ -590,19 +656,35 @@ export default function ActionsPage() {
           </div>
         </div>
 
-        {/* 4 Summary Stat Cards */}
+        {/* 4 Clickable Summary Stat Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => handleStatCardClick('active')}
+            className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 shadow-xs transition-all hover:shadow-md hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer ${
+              activeTab === 'active' && !hasActiveFilters
+                ? 'border-blue-400 dark:border-blue-600 ring-2 ring-blue-100 dark:ring-blue-950'
+                : 'border-zinc-200 dark:border-zinc-800'
+            }`}
+          >
             <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
               Active Actions
             </div>
             <div className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">
               {activeActions.length}
             </div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">Across 5 working areas</div>
-          </div>
+            <div className="text-[10px] text-zinc-400 mt-0.5">Across {workingAreas.length} working areas</div>
+          </button>
 
-          <div className="bg-white dark:bg-zinc-900 border border-amber-200 dark:border-amber-900/40 rounded-xl p-3.5 shadow-xs bg-amber-50/20 dark:bg-amber-950/10">
+          <button
+            type="button"
+            onClick={() => handleStatCardClick('urgent')}
+            className={`text-left border rounded-xl p-3.5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
+              selectedPriority === 'urgent'
+                ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-400 dark:border-amber-600 ring-2 ring-amber-100 dark:ring-amber-950'
+                : 'bg-white dark:bg-zinc-900 border-amber-200 dark:border-amber-900/40 bg-amber-50/20 dark:bg-amber-950/10 hover:border-amber-300 dark:hover:border-amber-700'
+            }`}
+          >
             <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1">
               <Clock className="w-3 h-3" />
               <span>Urgent / Overdue</span>
@@ -610,10 +692,18 @@ export default function ActionsPage() {
             <div className="text-2xl font-bold text-amber-700 dark:text-amber-300 mt-1">
               {attentionActions.filter((a) => a.priority === 'urgent' || isOverdue(a.dueDate)).length}
             </div>
-            <div className="text-[10px] text-amber-600/80 dark:text-amber-400/80 mt-0.5">Needs immediate focus</div>
-          </div>
+            <div className="text-[10px] text-amber-600/80 dark:text-amber-400/80 mt-0.5">Click to filter</div>
+          </button>
 
-          <div className="bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/40 rounded-xl p-3.5 shadow-xs bg-rose-50/20 dark:bg-rose-950/10">
+          <button
+            type="button"
+            onClick={() => handleStatCardClick('blocked')}
+            className={`text-left border rounded-xl p-3.5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
+              selectedStatus === 'blocked'
+                ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-400 dark:border-rose-600 ring-2 ring-rose-100 dark:ring-rose-950'
+                : 'bg-white dark:bg-zinc-900 border-rose-200 dark:border-rose-900/40 bg-rose-50/20 dark:bg-rose-950/10 hover:border-rose-300 dark:hover:border-rose-700'
+            }`}
+          >
             <div className="text-[11px] font-semibold text-rose-700 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1">
               <AlertTriangle className="w-3 h-3" />
               <span>Blocked Items</span>
@@ -621,14 +711,18 @@ export default function ActionsPage() {
             <div className="text-2xl font-bold text-rose-700 dark:text-rose-300 mt-1">
               {activeActions.filter((a) => a.status === 'blocked').length}
             </div>
-            <div className="text-[10px] text-rose-600/80 dark:text-rose-400/80 mt-0.5">
-              <Link href="/questions" className="underline hover:text-rose-800">
-                View help threads
-              </Link>
-            </div>
-          </div>
+            <div className="text-[10px] text-rose-600/80 dark:text-rose-400/80 mt-0.5">Click to filter</div>
+          </button>
 
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => handleStatCardClick('completed')}
+            className={`text-left border rounded-xl p-3.5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
+              activeTab === 'archive'
+                ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-100 dark:ring-emerald-950'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-emerald-300 dark:hover:border-emerald-700'
+            }`}
+          >
             <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3" />
               <span>Completed</span>
@@ -636,29 +730,161 @@ export default function ActionsPage() {
             <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
               {completedActions.length}
             </div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">Archived history</div>
-          </div>
+            <div className="text-[10px] text-zinc-400 mt-0.5">Click to view archive</div>
+          </button>
         </div>
 
-        {/* Filter & View Controls Bar */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 mb-6 shadow-xs space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            
+        {/* Tab Navigation: Active Actions | History Archive */}
+        <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-xl mb-5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('active')}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'active'
+                ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-sm'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+            }`}
+          >
+            <span className="flex items-center gap-1.5">
+              <CheckSquare className="w-3.5 h-3.5" />
+              Active Actions
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                activeTab === 'active'
+                  ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300'
+                  : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'
+              }`}>
+                {activeActions.length}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('archive')}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'archive'
+                ? 'bg-white dark:bg-zinc-700 text-emerald-600 dark:text-emerald-300 shadow-sm'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+            }`}
+          >
+            <span className="flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5" />
+              History Archive
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                activeTab === 'archive'
+                  ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'
+              }`}>
+                {rawArchiveRecords.length}
+              </span>
+            </span>
+          </button>
+        </div>
+
+        {/* ===== ACTIVE TAB CONTENT ===== */}
+        {activeTab === 'active' && (
+          <>
+        {/* Consolidated Filter & View Controls Bar */}
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 mb-6 shadow-xs">
+          {/* Row 1: Search + Quick Chips + Group Toggle */}
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3">
             {/* Search Input */}
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-[180px]">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search actions by title, notes, or owner..."
+                placeholder="Search actions..."
                 className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
+            {/* Quick Filter Chips */}
+            <div className="flex items-center gap-1.5 flex-wrap text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isMyActionsActive) {
+                    setSelectedOwnerId('all');
+                  } else {
+                    setSelectedOwnerId(currentUser.id);
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-lg font-semibold transition-all border ${
+                  isMyActionsActive
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-blue-300 dark:hover:border-blue-700'
+                }`}
+              >
+                My Actions
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedStatus === 'blocked') {
+                    setSelectedStatus('all');
+                  } else {
+                    setSelectedStatus('blocked');
+                    setSelectedPriority('all');
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-lg font-semibold transition-all border ${
+                  selectedStatus === 'blocked'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                    : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-rose-300 dark:hover:border-rose-700'
+                }`}
+              >
+                Blocked
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedPriority === 'urgent') {
+                    setSelectedPriority('all');
+                  } else {
+                    setSelectedPriority('urgent');
+                    setSelectedStatus('all');
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-lg font-semibold transition-all border ${
+                  selectedPriority === 'urgent'
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                    : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-amber-300 dark:hover:border-amber-700'
+                }`}
+              >
+                Urgent
+              </button>
+
+              {/* Advanced Filters Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+                className={`px-2.5 py-1.5 rounded-lg font-medium transition-all border flex items-center gap-1 ${
+                  showAdvancedFilters || hasActiveFilters
+                    ? 'bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border-zinc-300 dark:border-zinc-600'
+                    : 'bg-white dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:text-zinc-700'
+                }`}
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>Filters</span>
+                {hasActiveFilters && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                )}
+              </button>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="px-2 py-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 font-medium transition-colors"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+
             {/* Grouping Toggle */}
             <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg shrink-0 text-xs">
-              <span className="text-[10px] font-semibold text-zinc-400 px-2 uppercase">Group:</span>
               <button
                 onClick={() => setGroupBy('person')}
                 className={`px-2.5 py-1 rounded-md font-medium transition-all ${
@@ -677,7 +903,7 @@ export default function ActionsPage() {
                     : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
                 }`}
               >
-                By Working Area
+                By Area
               </button>
               <button
                 onClick={() => setGroupBy('none')}
@@ -687,122 +913,135 @@ export default function ActionsPage() {
                     : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
                 }`}
               >
-                Flat List
+                Flat
               </button>
             </div>
           </div>
 
-          {/* Secondary Dropdown Filters */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
-            {/* Owner Filter */}
-            <select
-              value={selectedOwnerId}
-              onChange={(e) => setSelectedOwnerId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
-            >
-              <option value="all">All Members</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
+          {/* Advanced Filters Panel (Collapsible) */}
+          {showAdvancedFilters && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-3 mt-3 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+              {/* Owner Filter */}
+              <select
+                value={selectedOwnerId}
+                onChange={(e) => setSelectedOwnerId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+              >
+                <option value="all">All Members</option>
+                <optgroup label="Active Team">
+                  {users.filter((u) => !u.isResigned).map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {users.some((u) => u.isResigned) && (
+                  <optgroup label="Alumni / Past Contributors">
+                    {users.filter((u) => u.isResigned).map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} (Alumni)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
 
-            {/* Working Area Filter */}
-            <select
-              value={selectedWorkingAreaId}
-              onChange={(e) => setSelectedWorkingAreaId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
-            >
-              <option value="all">All Working Areas</option>
-              {workingAreas.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+              {/* Working Area Filter */}
+              <select
+                value={selectedWorkingAreaId}
+                onChange={(e) => setSelectedWorkingAreaId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+              >
+                <option value="all">All Working Areas</option>
+                {workingAreas.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
 
-            {/* Priority Filter */}
-            <select
-              value={selectedPriority}
-              onChange={(e) => setSelectedPriority(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
-            >
-              <option value="all">All Priorities</option>
-              <option value="urgent">Urgent</option>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
+              {/* Priority Filter */}
+              <select
+                value={selectedPriority}
+                onChange={(e) => setSelectedPriority(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+              >
+                <option value="all">All Priorities</option>
+                <option value="urgent">Urgent</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
 
-            {/* Status Filter */}
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
-            >
-              <option value="all">All Statuses</option>
-              <option value="todo">To Do</option>
-              <option value="in_progress">In Progress</option>
-              <option value="blocked">Blocked</option>
-              <option value="completed">Completed</option>
-            </select>
+              {/* Status Filter */}
+              <select
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
+              >
+                <option value="all">All Statuses</option>
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="blocked">Blocked</option>
+                <option value="completed">Completed</option>
+              </select>
 
-            {/* Sort Order Selector */}
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50/50 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200 font-medium focus:outline-hidden col-span-2 sm:col-span-1"
-            >
-              <option value="priority_desc">Sort: Priority (Urgent &rarr; Low)</option>
-              <option value="priority_asc">Sort: Priority (Low &rarr; Urgent)</option>
-              <option value="dueDate_asc">Sort: Due Date (Earliest)</option>
-              <option value="newest">Sort: Recently Added</option>
-              <option value="title_asc">Sort: Title (A &rarr; Z)</option>
-            </select>
-          </div>
+              {/* Sort Order Selector */}
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50/50 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200 font-medium focus:outline-hidden col-span-2 sm:col-span-1"
+              >
+                <option value="priority_desc">Sort: Priority (Urgent → Low)</option>
+                <option value="priority_asc">Sort: Priority (Low → Urgent)</option>
+                <option value="dueDate_asc">Sort: Due Date (Earliest)</option>
+                <option value="newest">Sort: Recently Added</option>
+                <option value="title_asc">Sort: Title (A → Z)</option>
+              </select>
+            </div>
+          )}
         </div>
 
-        {/* Section 1: Attention Needed (Sticky Alert Banner if any) */}
-        {attentionActions.length > 0 && selectedStatus === 'all' && (
-          <div className="mb-6 bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-4 shadow-xs">
-            <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-              <h2 className="text-xs sm:text-sm font-bold text-rose-950 dark:text-rose-200 uppercase tracking-wider">
-                Attention Needed ({attentionActions.length} Actions)
-              </h2>
-              <span className="text-[10px] font-medium text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/60 px-2 py-0.5 rounded-md ml-auto">
-                Urgent, overdue, or blocked
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {attentionActions.map((act) => (
-                <ActionCard key={`att_${act.id}`} action={act} isAttentionItem />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Section 2: Active Actions List */}
+        {/* Active Actions List */}
         <div className="space-y-6">
           {activeActions.length === 0 ? (
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-12 text-center shadow-xs">
-              <div className="w-12 h-12 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-3 text-zinc-400">
-                <CheckSquare className="w-6 h-6" />
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-50 to-emerald-50 dark:from-blue-950/40 dark:to-emerald-950/40 flex items-center justify-center mx-auto mb-4 text-blue-500 dark:text-blue-400">
+                <Sparkles className="w-7 h-7" />
               </div>
-              <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1">
-                No active actions found
-              </h3>
-              <p className="text-xs text-zinc-500 max-w-sm mx-auto mb-4">
-                No actions match your current filter criteria or all actions have been completed.
-              </p>
-              <button
-                onClick={() => handleOpenCreateModal()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Create New Action</span>
-              </button>
+              {hasActiveFilters ? (
+                <>
+                  <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1">
+                    No actions match your filters
+                  </h3>
+                  <p className="text-xs text-zinc-500 max-w-sm mx-auto mb-4">
+                    Try adjusting your filter criteria to see more results.
+                  </p>
+                  <button
+                    onClick={clearAllFilters}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Clear All Filters</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1">
+                    All clear — no active actions! 🎉
+                  </h3>
+                  <p className="text-xs text-zinc-500 max-w-sm mx-auto mb-4">
+                    The team is on top of things. Create a new action to keep the momentum going.
+                  </p>
+                  <button
+                    onClick={() => handleOpenCreateModal()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Create New Action</span>
+                  </button>
+                </>
+              )}
             </div>
           ) : groupBy === 'person' ? (
             /* Group By Person */
@@ -835,7 +1074,7 @@ export default function ActionsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-2.5">
                     {grp.actions.map((act) => (
                       <ActionCard key={act.id} action={act} />
                     ))}
@@ -858,7 +1097,7 @@ export default function ActionsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-2.5">
                     {grp.actions.map((act) => (
                       <ActionCard key={act.id} action={act} />
                     ))}
@@ -868,16 +1107,19 @@ export default function ActionsPage() {
             })
           ) : (
             /* Flat List */
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-2.5">
               {sortActions(activeActions).map((act) => (
                 <ActionCard key={act.id} action={act} />
               ))}
             </div>
           )}
         </div>
+          </>
+        )}
 
-        {/* Section 3: Completed Actions & Quarterly Timeline Archive */}
-        <div id="archive" className="mt-10 border-t border-zinc-200 dark:border-zinc-800 pt-8">
+        {/* ===== ARCHIVE TAB CONTENT ===== */}
+        {activeTab === 'archive' && (
+        <div id="archive">
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden">
             {/* Header Accordion Bar */}
             <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/50">
@@ -1242,6 +1484,7 @@ export default function ActionsPage() {
             )}
           </div>
         </div>
+        )}
 
       </div>
 
@@ -1368,7 +1611,7 @@ export default function ActionsPage() {
                       onChange={(e) => setFormOwnerId(e.target.value)}
                       className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                     >
-                      {users.map((u) => (
+                      {users.filter((u) => !u.isResigned).map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name} ({ROLE_LABELS[u.role]})
                         </option>

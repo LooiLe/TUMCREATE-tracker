@@ -412,7 +412,7 @@ export function Header() {
                       </div>
 
                       <div className="max-h-48 overflow-y-auto">
-                        {users.map((u) => {
+                        {users.filter((u) => !u.isResigned).map((u) => {
                           const isSelected = u.id === currentUser?.id;
                           return (
                             <button

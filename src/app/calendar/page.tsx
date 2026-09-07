@@ -559,9 +559,6 @@ export default function CalendarPage() {
               <h1 className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
                 Project Calendar & Events
               </h1>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
-                {filteredEvents.length} Events
-              </span>
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               Shared calendar for synchronized team meetings, track trials, demonstration deadlines, and reviews.
