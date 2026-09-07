@@ -44,6 +44,7 @@ export default function LoginPage() {
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // --- SIGN UP STATES ---
   const [signUpStep, setSignUpStep] = useState<SignUpStep>('details');
@@ -90,7 +91,7 @@ export default function LoginPage() {
   // ==========================================
   // 1. STANDARD LOG IN HANDLER (Email + Password)
   // ==========================================
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -115,36 +116,45 @@ export default function LoginPage() {
       return;
     }
 
-    // 1. Verify that user actually exists in the roster
-    const existing = users.find(u => u.email.toLowerCase() === cleanEmail);
+    setIsLoggingIn(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleanEmail,
+          password: loginPassword,
+        }),
+      });
+      const data = await res.json();
 
-    if (!existing) {
-      setErrorMessage(
-        `Account not found: No registered account exists for "${cleanEmail}". Please check your email spelling or register a new account in the Sign Up tab.`
-      );
-      return;
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || 'Authentication failed. Please check your password.');
+        setIsLoggingIn(false);
+        return;
+      }
+
+      const authenticatedUser: User = data.user;
+
+      // Authenticate user in client store
+      setCurrentUser(authenticatedUser);
+
+      logAudit({
+        action: 'login_password',
+        targetType: 'user',
+        targetId: authenticatedUser.id,
+        details: `Authenticated via verified email and password (${authenticatedUser.email})`
+      });
+
+      setSuccessMessage(`Welcome back, ${authenticatedUser.name}!`);
+      setTimeout(() => {
+        router.push('/');
+      }, 600);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Network error while attempting to sign in.');
+    } finally {
+      setIsLoggingIn(false);
     }
-
-    // 2. Verify that password matches
-    const expectedPassword = existing.password || 'password123';
-    if (loginPassword !== expectedPassword) {
-      setErrorMessage('Incorrect password. The password you entered does not match this account.');
-      return;
-    }
-
-    // 3. Authenticate user
-    setCurrentUser(existing);
-    logAudit({
-      action: 'login_password',
-      targetType: 'user',
-      targetId: existing.id,
-      details: `Authenticated via verified email and password (${existing.email})`
-    });
-
-    setSuccessMessage(`Welcome back, ${existing.name}!`);
-    setTimeout(() => {
-      router.push('/');
-    }, 600);
   };
 
   // ==========================================
@@ -497,10 +507,20 @@ export default function LoginPage() {
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+                disabled={isLoggingIn}
+                className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
               >
-                <Lock className="w-4 h-4" />
-                <span>Sign In to Workspace</span>
+                {isLoggingIn ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Verifying Credentials...</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>Sign In to Workspace</span>
+                  </>
+                )}
               </button>
 
               <div className="text-center pt-2">

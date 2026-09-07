@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { UserRole, AvailabilityStatus } from '@prisma/client';
 
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest) {
       id,
       name,
       email,
+      password,
       role,
       isAdministrator,
       availabilityStatus,
@@ -117,12 +119,18 @@ export async function POST(request: NextRequest) {
     const userTitle = title ? title.trim() : (userRole === 'intern' ? 'Research Intern' : 'Research Associate');
     const userId = id || `user_${Date.now()}`;
 
+    let passwordHash: string | null = null;
+    if (password && typeof password === 'string' && password.trim()) {
+      passwordHash = await bcrypt.hash(password.trim(), 10);
+    }
+
     let user: any;
     try {
       user = await prisma.user.upsert({
         where: { email: cleanEmail },
         update: {
           name: cleanName,
+          ...(passwordHash ? { passwordHash } : {}),
           role: (userRole as any) || undefined,
           isAdministrator: typeof isAdministrator === 'boolean' ? isAdministrator : undefined,
           availabilityStatus: (availabilityStatus as any) || undefined,
@@ -135,6 +143,7 @@ export async function POST(request: NextRequest) {
           id: userId,
           name: cleanName,
           email: cleanEmail,
+          passwordHash: passwordHash || null,
           role: (userRole as any) || 'research_fellow',
           isAdministrator: !!isAdministrator,
           availabilityStatus: (availabilityStatus as any) || 'active',
@@ -145,27 +154,52 @@ export async function POST(request: NextRequest) {
         },
       });
     } catch (upsertErr) {
-      // Direct raw PostgreSQL upsert for seamless newly-added enum support
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO users (id, name, email, role, is_administrator, availability_status, availability_note, return_date, title, avatar_url, created_at, updated_at)
-         VALUES ($1, $2, $3, $4::"UserRole", $5, $6::"AvailabilityStatus", $7, $8, $9, $10, NOW(), NOW())
-         ON CONFLICT (email) DO UPDATE SET
-           name = EXCLUDED.name,
-           role = EXCLUDED.role,
-           title = COALESCE(EXCLUDED.title, users.title),
-           avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
-           updated_at = NOW()`,
-        userId,
-        cleanName,
-        cleanEmail,
-        userRole,
-        !!isAdministrator,
-        availabilityStatus || 'active',
-        availabilityNote || '',
-        returnDate || null,
-        userTitle || null,
-        avatarUrl || null
-      );
+      // Direct raw PostgreSQL upsert for seamless newly-added enum / column support
+      if (passwordHash) {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO users (id, name, email, password_hash, role, is_administrator, availability_status, availability_note, return_date, title, avatar_url, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5::"UserRole", $6, $7::"AvailabilityStatus", $8, $9, $10, $11, NOW(), NOW())
+           ON CONFLICT (email) DO UPDATE SET
+             name = EXCLUDED.name,
+             role = EXCLUDED.role,
+             password_hash = COALESCE(EXCLUDED.password_hash, users.password_hash),
+             title = COALESCE(EXCLUDED.title, users.title),
+             avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
+             updated_at = NOW()`,
+          userId,
+          cleanName,
+          cleanEmail,
+          passwordHash,
+          userRole,
+          !!isAdministrator,
+          availabilityStatus || 'active',
+          availabilityNote || '',
+          returnDate || null,
+          userTitle || null,
+          avatarUrl || null
+        );
+      } else {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO users (id, name, email, role, is_administrator, availability_status, availability_note, return_date, title, avatar_url, created_at, updated_at)
+           VALUES ($1, $2, $3, $4::"UserRole", $5, $6::"AvailabilityStatus", $7, $8, $9, $10, NOW(), NOW())
+           ON CONFLICT (email) DO UPDATE SET
+             name = EXCLUDED.name,
+             role = EXCLUDED.role,
+             title = COALESCE(EXCLUDED.title, users.title),
+             avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
+             updated_at = NOW()`,
+          userId,
+          cleanName,
+          cleanEmail,
+          userRole,
+          !!isAdministrator,
+          availabilityStatus || 'active',
+          availabilityNote || '',
+          returnDate || null,
+          userTitle || null,
+          avatarUrl || null
+        );
+      }
 
       const rows = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM users WHERE email = $1 LIMIT 1`,

@@ -431,42 +431,7 @@ export function Header() {
                         </div>
                       </div>
 
-                      {/* Switch Persona for Demo */}
-                      <div className="px-3 py-1.5 font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider text-[10px] flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 text-amber-500" />
-                        <span>Switch Persona (Demo)</span>
-                      </div>
-
-                      <div className="max-h-48 overflow-y-auto">
-                        {users.filter((u) => !u.isResigned).map((u) => {
-                          const isSelected = u.id === currentUser?.id;
-                          return (
-                            <button
-                              key={u.id}
-                              onClick={() => {
-                                setCurrentUser(u);
-                                setShowPersonaMenu(false);
-                              }}
-                              className={`w-full text-left px-3 py-2 flex items-center justify-between hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors ${
-                                isSelected ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold' : 'text-zinc-700 dark:text-zinc-300'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden flex items-center justify-center text-[10px]">
-                                  {u.avatarUrl ? <img src={u.avatarUrl} alt={u.name} className="w-full h-full object-cover" /> : u.name.charAt(0)}
-                                </div>
-                                <div>
-                                  <div className="text-xs">{u.name}</div>
-                                  <div className="text-[10px] text-zinc-400">{ROLE_LABELS[u.role]}</div>
-                                </div>
-                              </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="border-t border-zinc-100 dark:border-zinc-800 mt-1 pt-1">
+                      <div className="pt-1">
                         <button
                           onClick={() => {
                             setShowPersonaMenu(false);

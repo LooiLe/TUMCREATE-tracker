@@ -48,7 +48,31 @@ export async function GET() {
       prisma.workingArea.findMany({ orderBy: { displayOrder: 'asc' } }),
       prisma.actionItem.findMany({ orderBy: { createdAt: 'desc' } }),
       prisma.kPI.findMany({ orderBy: { createdAt: 'asc' } }),
-      prisma.milestone.findMany({ orderBy: { createdAt: 'asc' } }),
+      (async () => {
+        try {
+          const raw = await prisma.$queryRaw<any[]>`
+            SELECT * FROM "milestones" ORDER BY "display_order" ASC, "created_at" ASC;
+          `;
+          return raw.map((m) => ({
+            id: m.id,
+            kpiId: m.kpi_id,
+            name: m.name,
+            description: m.description,
+            workingAreaId: m.working_area_id,
+            ownerId: m.owner_id,
+            schedule: m.schedule,
+            targetDate: m.target_date,
+            status: m.status,
+            checkpoints: m.checkpoints,
+            createdBy: m.created_by,
+            createdAt: new Date(m.created_at),
+            updatedAt: new Date(m.updated_at),
+            completedAt: m.completed_at ? new Date(m.completed_at) : null,
+          }));
+        } catch {
+          return prisma.milestone.findMany({ orderBy: { createdAt: 'asc' } });
+        }
+      })(),
       prisma.calendarCategory.findMany({ orderBy: { createdAt: 'asc' } }),
       prisma.calendarEvent.findMany({ orderBy: { startAt: 'asc' } }),
       prisma.question.findMany({ orderBy: { createdAt: 'desc' } }),

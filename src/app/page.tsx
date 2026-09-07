@@ -45,7 +45,9 @@ import {
   X,
   History,
   Target,
-  CalendarDays
+  CalendarDays,
+  Table as TableIcon,
+  LayoutGrid
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -71,7 +73,8 @@ export default function ActionsPage() {
   const [selectedWorkingAreaId, setSelectedWorkingAreaId] = useState<string>('all');
   const [selectedPriority, setSelectedPriority] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const [groupBy, setGroupBy] = useState<'person' | 'area' | 'none'>('person');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [groupBy, setGroupBy] = useState<'person' | 'area' | 'none'>('none');
   const [sortBy, setSortBy] = useState<
     'priority_desc' | 'priority_asc' | 'dueDate_asc' | 'newest' | 'title_asc'
   >('priority_desc');
@@ -91,6 +94,7 @@ export default function ActionsPage() {
   const [selectedArchiveActorId, setSelectedArchiveActorId] = useState<string>('all');
   const [archiveSearchQuery, setArchiveSearchQuery] = useState('');
   const [archiveSortOrder, setArchiveSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [archiveViewMode, setArchiveViewMode] = useState<'table' | 'timeline'>('table');
   const [selectedRecordForDetail, setSelectedRecordForDetail] = useState<TimelineRecord | null>(null);
 
   // Fetch all records for the selected archive quarter
@@ -624,6 +628,394 @@ export default function ActionsPage() {
     );
   };
 
+  // Actions Table Component (Compact table view matching supervisor requirements)
+  const ActionsTable = ({
+    actions,
+    showPeopleColumn = true,
+    showAreaColumn = true,
+  }: {
+    actions: ActionItem[];
+    showPeopleColumn?: boolean;
+    showAreaColumn?: boolean;
+  }) => {
+    if (actions.length === 0) {
+      return (
+        <div className="p-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">No actions to display.</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs">
+        <table className="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr className="bg-zinc-50/90 dark:bg-zinc-800/60 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-800">
+              <th className="py-2.5 px-3.5 min-w-[260px]">
+                <button
+                  type="button"
+                  onClick={() => setSortBy(sortBy === 'title_asc' ? 'newest' : 'title_asc')}
+                  className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors uppercase cursor-pointer"
+                  title="Sort by Title"
+                >
+                  <span>Action</span>
+                  <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                </button>
+              </th>
+              <th className="py-2.5 px-3 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => setSortBy(sortBy === 'priority_desc' ? 'priority_asc' : 'priority_desc')}
+                  className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors uppercase cursor-pointer"
+                  title="Sort by Priority"
+                >
+                  <span>Priority</span>
+                  <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                </button>
+              </th>
+              <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => setSortBy(sortBy === 'dueDate_asc' ? 'newest' : 'dueDate_asc')}
+                  className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors uppercase cursor-pointer"
+                  title="Sort by Deadline"
+                >
+                  <span>Deadline</span>
+                  <ArrowUpDown className="w-3 h-3 text-zinc-400" />
+                </button>
+              </th>
+              {showPeopleColumn && (
+                <th className="py-2.5 px-3 whitespace-nowrap">People</th>
+              )}
+              {showAreaColumn && (
+                <th className="py-2.5 px-3 whitespace-nowrap">Working Area</th>
+              )}
+              <th className="py-2.5 px-3 text-right whitespace-nowrap">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
+            {actions.map((act) => {
+              const owner = users.find((u) => u.id === act.ownerId);
+              const area = workingAreas.find((w) => w.id === act.workingAreaId);
+              const overdue = isOverdue(act.dueDate) && act.status !== 'completed';
+              const canEdit = isPIOrAdmin || act.ownerId === currentUser.id;
+
+              return (
+                <tr
+                  key={act.id}
+                  className={`group transition-colors hover:bg-blue-50/25 dark:hover:bg-blue-950/20 ${
+                    act.status === 'blocked'
+                      ? 'bg-rose-50/20 dark:bg-rose-950/10'
+                      : act.priority === 'urgent'
+                      ? 'bg-amber-50/15 dark:bg-amber-950/5'
+                      : ''
+                  }`}
+                >
+                  {/* Action Title + Completion Checkbox */}
+                  <td className="py-2.5 px-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => handleInitiateCompletion(act)}
+                        disabled={act.status !== 'completed' && act.ownerId !== currentUser.id}
+                        title={
+                          act.status === 'completed'
+                            ? 'Click to reopen action'
+                            : act.ownerId !== currentUser.id
+                            ? `Only assigned member (${owner?.name || 'Assignee'}) can mark this completed`
+                            : 'Click to complete action'
+                        }
+                        className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                          act.status === 'completed'
+                            ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                            : act.ownerId !== currentUser.id
+                            ? 'border-zinc-200 dark:border-zinc-700 bg-zinc-100/60 dark:bg-zinc-800/60 text-transparent cursor-not-allowed opacity-50'
+                            : 'border-zinc-300 dark:border-zinc-600 hover:border-emerald-500 dark:hover:border-emerald-400 text-transparent hover:text-emerald-500 cursor-pointer'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3 h-3 fill-current" />
+                      </button>
+
+                      <div className="min-w-0">
+                        <span
+                          onClick={() => setSelectedActionForDetail(act)}
+                          className={`font-semibold text-zinc-900 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors leading-tight truncate max-w-[280px] sm:max-w-[420px] block ${
+                            act.status === 'completed' ? 'line-through text-zinc-400 dark:text-zinc-500' : ''
+                          }`}
+                          title={act.title}
+                        >
+                          {act.title}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+
+                  {/* Priority */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {renderPriorityBadge(act.priority)}
+                  </td>
+
+                  {/* Status */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      {renderStatusBadge(act.status)}
+                      {act.status === 'blocked' && (
+                        <Link
+                          href={`/questions?actionId=${act.id}&areaId=${act.workingAreaId}`}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-400 hover:underline"
+                          title="View or solve blocker in Questions Hub"
+                        >
+                          <HelpCircle className="w-2.5 h-2.5" />
+                          <span>Blocker</span>
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* Deadline */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {act.dueDate ? (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium text-[11px] ${
+                          overdue
+                            ? 'bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800 font-semibold'
+                            : 'text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800/50'
+                        }`}
+                        title={act.dueDate}
+                      >
+                        <Calendar className="w-3 h-3 shrink-0" />
+                        <span>{formatRelativeDate(act.dueDate, overdue)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400 text-[11px]">—</span>
+                    )}
+                  </td>
+
+                  {/* People */}
+                  {showPeopleColumn && (
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      {owner ? (
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-bold overflow-hidden shrink-0">
+                            {owner.avatarUrl ? (
+                              <img src={owner.avatarUrl} alt={owner.name} className="w-full h-full object-cover" />
+                            ) : (
+                              owner.name.charAt(0)
+                            )}
+                          </div>
+                          <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[120px]" title={owner.name}>
+                            {owner.name}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-zinc-400 text-[11px]">Unassigned</span>
+                      )}
+                    </td>
+                  )}
+
+                  {/* Working Area */}
+                  {showAreaColumn && (
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      {area ? (
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md max-w-[160px] truncate"
+                          title={area.name}
+                        >
+                          <Tag className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                          <span className="truncate">{area.name}</span>
+                        </span>
+                      ) : (
+                        <span className="text-zinc-400 text-[11px]">—</span>
+                      )}
+                    </td>
+                  )}
+
+                  {/* Details / Edit */}
+                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedActionForDetail(act)}
+                        title="View full action details"
+                        className="p-1 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(act)}
+                          title="Edit action"
+                          className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-colors"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  // Archive Table Component (Compact table view matching supervisor requirements)
+  const ArchiveTable = ({ records }: { records: TimelineRecord[] }) => {
+    if (records.length === 0) {
+      return (
+        <div className="bg-zinc-50 dark:bg-zinc-850/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center">
+          <History className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
+          <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-1">
+            No activity recorded matching criteria
+          </h3>
+          <p className="text-[11px] text-zinc-500 max-w-sm mx-auto mb-3">
+            No records match your filters for {formatQuarterLabel(selectedArchiveQuarter)}.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedArchiveType('all');
+              setSelectedArchiveAreaId('all');
+              setSelectedArchiveActorId('all');
+              setArchiveSearchQuery('');
+            }}
+            className="px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs">
+        <table className="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr className="bg-zinc-50/90 dark:bg-zinc-800/60 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-800">
+              <th className="py-2.5 px-3.5 min-w-[260px]">Item Title</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">Type</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">Date</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">People</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">Working Area</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">Deliverable / Output</th>
+              <th className="py-2.5 px-3 text-right whitespace-nowrap">Details</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
+            {records.map((record) => {
+              const typeConfig = TIMELINE_TYPE_CONFIG[record.type];
+              const actor = getActorInfo(record.actorId);
+              const area = getAreaInfo(record.workingAreaId);
+              const dateObj = new Date(record.date);
+              const formattedDate = !isNaN(dateObj.getTime())
+                ? dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                : record.date;
+
+              return (
+                <tr
+                  key={record.id}
+                  className="group transition-colors hover:bg-blue-50/25 dark:hover:bg-blue-950/20"
+                >
+                  {/* Title (Clickable to view details modal) */}
+                  <td className="py-2.5 px-3.5">
+                    <span
+                      onClick={() => setSelectedRecordForDetail(record)}
+                      className="font-semibold text-zinc-900 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors leading-tight truncate max-w-[280px] sm:max-w-[420px] block"
+                      title={record.title}
+                    >
+                      {record.title}
+                    </span>
+                  </td>
+
+                  {/* Type */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${typeConfig.badgeClass}`}>
+                      {record.type === 'action' && <CheckSquare className="w-2.5 h-2.5" />}
+                      {record.type === 'milestone' && <Target className="w-2.5 h-2.5" />}
+                      {record.type === 'question' && <HelpCircle className="w-2.5 h-2.5" />}
+                      {record.type === 'event' && <Calendar className="w-2.5 h-2.5" />}
+                      <span>{typeConfig.label}</span>
+                    </span>
+                  </td>
+
+                  {/* Date */}
+                  <td className="py-2.5 px-3 whitespace-nowrap text-zinc-600 dark:text-zinc-400 text-[11px]">
+                    {formattedDate}
+                  </td>
+
+                  {/* People */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {actor ? (
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-bold overflow-hidden shrink-0">
+                          {actor.avatarUrl ? (
+                            <img src={actor.avatarUrl} alt={actor.name} className="w-full h-full object-cover" />
+                          ) : (
+                            actor.name.charAt(0)
+                          )}
+                        </div>
+                        <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[120px]" title={actor.name}>
+                          {actor.name}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-zinc-400 text-[11px]">—</span>
+                    )}
+                  </td>
+
+                  {/* Working Area */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {area ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md max-w-[150px] truncate"
+                        title={area.name}
+                      >
+                        <Tag className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                        <span className="truncate">{area.name}</span>
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400 text-[11px]">—</span>
+                    )}
+                  </td>
+
+                  {/* Deliverable / Output */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {record.output ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-900/60 max-w-[160px] truncate"
+                        title={record.output}
+                      >
+                        <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <span className="truncate">{record.output}</span>
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400 text-[11px]">—</span>
+                    )}
+                  </td>
+
+                  {/* Details */}
+                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRecordForDetail(record)}
+                      title="View full details"
+                      className="p-1 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-6">
       <div className="w-full max-w-[1280px] 2xl:max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6">
@@ -883,15 +1275,57 @@ export default function ActionsPage() {
               )}
             </div>
 
+            {/* View Mode Toggle (Table / Cards) */}
+            <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg shrink-0 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                  viewMode === 'table'
+                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+                title="Table View (Compact & scannable)"
+              >
+                <TableIcon className="w-3.5 h-3.5" />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                  viewMode === 'cards'
+                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+                title="Cards View (Detailed)"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Cards</span>
+              </button>
+            </div>
+
             {/* Grouping Toggle */}
             <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg shrink-0 text-xs">
+              <button
+                onClick={() => setGroupBy('none')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
+                  groupBy === 'none'
+                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+                title="Show all actions in one list"
+              >
+                All Actions
+              </button>
               <button
                 onClick={() => setGroupBy('person')}
                 className={`px-2.5 py-1 rounded-md font-medium transition-all ${
                   groupBy === 'person'
-                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
+                title="Group actions by team member"
               >
                 By Person
               </button>
@@ -899,21 +1333,12 @@ export default function ActionsPage() {
                 onClick={() => setGroupBy('area')}
                 className={`px-2.5 py-1 rounded-md font-medium transition-all ${
                   groupBy === 'area'
-                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
+                title="Group actions by working area"
               >
                 By Area
-              </button>
-              <button
-                onClick={() => setGroupBy('none')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
-                  groupBy === 'none'
-                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
-                }`}
-              >
-                Flat
               </button>
             </div>
           </div>
@@ -1043,75 +1468,130 @@ export default function ActionsPage() {
                 </>
               )}
             </div>
-          ) : groupBy === 'person' ? (
-            /* Group By Person */
-            groupedByPerson.map((grp) => {
-              if (grp.actions.length === 0) return null;
-              const avail = AVAILABILITY_LABELS[grp.user.availabilityStatus || 'active'];
+          ) : viewMode === 'table' ? (
+            /* ===== TABLE VIEW (Compact & Scannable) ===== */
+            groupBy === 'person' ? (
+              groupedByPerson.map((grp) => {
+                if (grp.actions.length === 0) return null;
+                const avail = AVAILABILITY_LABELS[grp.user.availabilityStatus || 'active'];
 
-              return (
-                <div key={grp.user.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
-                  <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs overflow-hidden">
-                        {grp.user.avatarUrl ? (
-                          <img src={grp.user.avatarUrl} alt={grp.user.name} className="w-full h-full object-cover" />
-                        ) : (
-                          grp.user.name.charAt(0)
-                        )}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.user.name}</span>
-                          <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-md border ${avail.badgeClass}`}>
-                            {avail.label}
-                          </span>
+                return (
+                  <div key={grp.user.id} className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden shadow-xs shrink-0">
+                          {grp.user.avatarUrl ? (
+                            <img src={grp.user.avatarUrl} alt={grp.user.name} className="w-full h-full object-cover" />
+                          ) : (
+                            grp.user.name.charAt(0)
+                          )}
                         </div>
-                        <div className="text-[11px] text-zinc-400">
-                          {ROLE_LABELS[grp.user.role]} · {grp.actions.length} assigned action{grp.actions.length !== 1 ? 's' : ''}
-                        </div>
+                        <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.user.name}</span>
+                        <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-md border ${avail.badgeClass}`}>
+                          {avail.label}
+                        </span>
+                        <span className="text-xs text-zinc-400">
+                          · {ROLE_LABELS[grp.user.role]} ({grp.actions.length} action{grp.actions.length !== 1 ? 's' : ''})
+                        </span>
                       </div>
                     </div>
+                    <ActionsTable actions={grp.actions} showPeopleColumn={false} showAreaColumn={true} />
                   </div>
+                );
+              })
+            ) : groupBy === 'area' ? (
+              groupedByArea.map((grp) => {
+                if (grp.actions.length === 0) return null;
 
-                  <div className="space-y-2.5">
-                    {grp.actions.map((act) => (
-                      <ActionCard key={act.id} action={act} />
-                    ))}
-                  </div>
-                </div>
-              );
-            })
-          ) : groupBy === 'area' ? (
-            /* Group By Area */
-            groupedByArea.map((grp) => {
-              if (grp.actions.length === 0) return null;
-
-              return (
-                <div key={grp.area.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
-                  <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
-                    <div className="flex items-center gap-2">
-                      <Tag className="w-4 h-4 text-blue-600" />
-                      <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
-                      <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
+                return (
+                  <div key={grp.area.id} className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <div className="flex items-center gap-2">
+                        <Tag className="w-4 h-4 text-blue-600" />
+                        <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
+                        <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
+                      </div>
                     </div>
+                    <ActionsTable actions={grp.actions} showPeopleColumn={true} showAreaColumn={false} />
                   </div>
-
-                  <div className="space-y-2.5">
-                    {grp.actions.map((act) => (
-                      <ActionCard key={act.id} action={act} />
-                    ))}
-                  </div>
-                </div>
-              );
-            })
+                );
+              })
+            ) : (
+              /* Flat / All Actions Unified Table */
+              <ActionsTable actions={sortActions(activeActions)} showPeopleColumn={true} showAreaColumn={true} />
+            )
           ) : (
-            /* Flat List */
-            <div className="space-y-2.5">
-              {sortActions(activeActions).map((act) => (
-                <ActionCard key={act.id} action={act} />
-              ))}
-            </div>
+            /* ===== CARDS VIEW (Detailed Cards) ===== */
+            groupBy === 'person' ? (
+              /* Group By Person */
+              groupedByPerson.map((grp) => {
+                if (grp.actions.length === 0) return null;
+                const avail = AVAILABILITY_LABELS[grp.user.availabilityStatus || 'active'];
+
+                return (
+                  <div key={grp.user.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs overflow-hidden">
+                          {grp.user.avatarUrl ? (
+                            <img src={grp.user.avatarUrl} alt={grp.user.name} className="w-full h-full object-cover" />
+                          ) : (
+                            grp.user.name.charAt(0)
+                          )}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.user.name}</span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-md border ${avail.badgeClass}`}>
+                              {avail.label}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-zinc-400">
+                            {ROLE_LABELS[grp.user.role]} · {grp.actions.length} assigned action{grp.actions.length !== 1 ? 's' : ''}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {grp.actions.map((act) => (
+                        <ActionCard key={act.id} action={act} />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })
+            ) : groupBy === 'area' ? (
+              /* Group By Area */
+              groupedByArea.map((grp) => {
+                if (grp.actions.length === 0) return null;
+
+                return (
+                  <div key={grp.area.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
+                      <div className="flex items-center gap-2">
+                        <Tag className="w-4 h-4 text-blue-600" />
+                        <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
+                        <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {grp.actions.map((act) => (
+                        <ActionCard key={act.id} action={act} />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              /* Flat List */
+              <div className="space-y-2.5">
+                {sortActions(activeActions).map((act) => (
+                  <ActionCard key={act.id} action={act} />
+                ))}
+              </div>
+            )
           )}
         </div>
           </>
@@ -1334,6 +1814,36 @@ export default function ActionsPage() {
                         </div>
 
                         <div className="flex items-center gap-2">
+                          {/* View Mode Toggle (Table / Timeline) */}
+                          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg text-xs">
+                            <button
+                              type="button"
+                              onClick={() => setArchiveViewMode('table')}
+                              className={`px-2 py-1 rounded-md font-medium transition-all flex items-center gap-1 ${
+                                archiveViewMode === 'table'
+                                  ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                              }`}
+                              title="Table View (Compact & scannable)"
+                            >
+                              <TableIcon className="w-3 h-3" />
+                              <span>Table</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setArchiveViewMode('timeline')}
+                              className={`px-2 py-1 rounded-md font-medium transition-all flex items-center gap-1 ${
+                                archiveViewMode === 'timeline'
+                                  ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
+                                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                              }`}
+                              title="Timeline Stream View"
+                            >
+                              <History className="w-3 h-3" />
+                              <span>Timeline</span>
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => setArchiveSortOrder(archiveSortOrder === 'desc' ? 'asc' : 'desc')}
@@ -1346,8 +1856,10 @@ export default function ActionsPage() {
                       </div>
                     </div>
 
-                    {/* Timeline Stream */}
-                    {sortedArchiveRecords.length === 0 ? (
+                    {/* Archive Content: Table vs Timeline Stream */}
+                    {archiveViewMode === 'table' ? (
+                      <ArchiveTable records={sortedArchiveRecords} />
+                    ) : sortedArchiveRecords.length === 0 ? (
                       <div className="bg-zinc-50 dark:bg-zinc-850/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center">
                         <History className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
                         <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-1">

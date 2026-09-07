@@ -61,6 +61,8 @@ export default function KPIsPage() {
     getKPIProgress,
     reorderMilestone,
     moveMilestone,
+    reorderMilestoneCheckpoint,
+    moveMilestoneCheckpoint,
   } = useStore();
 
   // Working Area Modal (Level 1)
@@ -98,6 +100,8 @@ export default function KPIsPage() {
   // Drag-and-Drop Reorder State
   const [draggingKpiId, setDraggingKpiId] = useState<string | null>(null);
   const [dragOverKpiId, setDragOverKpiId] = useState<string | null>(null);
+  const [draggingCpId, setDraggingCpId] = useState<string | null>(null);
+  const [dragOverCpId, setDragOverCpId] = useState<string | null>(null);
 
   // Expanded KPIs State
   const [expandedKpiIds, setExpandedKpiIds] = useState<Record<string, boolean>>({});
@@ -811,67 +815,143 @@ export default function KPIsPage() {
                                     </div>
                                   ) : (
                                     <div className="space-y-1.5">
-                                      {checkpoints.map((cp) => (
-                                        <div
-                                          key={cp.id}
-                                          className={`flex items-center justify-between gap-2.5 p-2 rounded-lg border transition-all text-xs ${
-                                            cp.isCompleted
-                                              ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-900/40 text-zinc-600 dark:text-zinc-400'
-                                              : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 shadow-2xs'
-                                          }`}
-                                        >
-                                          <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                                            {/* Toggle Checkbox */}
-                                            <button
-                                              onClick={() => toggleMilestoneCheckpoint(kpiItem.id, cp.id)}
-                                              title={cp.isCompleted ? 'Mark incomplete' : 'Mark checkpoint complete'}
-                                              className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                                                cp.isCompleted
-                                                  ? 'bg-emerald-600 border-emerald-600 text-white'
-                                                  : 'border-zinc-300 dark:border-zinc-600 hover:border-emerald-500 bg-white dark:bg-zinc-800'
-                                              }`}
-                                            >
-                                              {cp.isCompleted && <CheckCircle2 className="w-3 h-3 fill-current" />}
-                                            </button>
+                                      {checkpoints.map((cp, cpIdx) => {
+                                        const isCpDragging = draggingCpId === cp.id;
+                                        const isCpDragOver = dragOverCpId === cp.id;
 
-                                            <span
-                                              className={`truncate ${
-                                                cp.isCompleted ? 'line-through text-zinc-400 dark:text-zinc-500 font-normal' : 'font-medium'
-                                              }`}
-                                            >
-                                              {cp.name}
-                                            </span>
-                                          </div>
+                                        return (
+                                          <div
+                                            key={cp.id}
+                                            draggable={true}
+                                            onDragStart={(e) => {
+                                              e.stopPropagation();
+                                              setDraggingCpId(cp.id);
+                                              e.dataTransfer.setData('text/plain', cp.id);
+                                              e.dataTransfer.effectAllowed = 'move';
+                                            }}
+                                            onDragOver={(e) => {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              e.dataTransfer.dropEffect = 'move';
+                                              if (dragOverCpId !== cp.id) setDragOverCpId(cp.id);
+                                            }}
+                                            onDragLeave={(e) => {
+                                              e.stopPropagation();
+                                              if (dragOverCpId === cp.id) setDragOverCpId(null);
+                                            }}
+                                            onDrop={(e) => {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              if (draggingCpId && draggingCpId !== cp.id) {
+                                                reorderMilestoneCheckpoint(kpiItem.id, draggingCpId, cp.id);
+                                              }
+                                              setDraggingCpId(null);
+                                              setDragOverCpId(null);
+                                            }}
+                                            onDragEnd={(e) => {
+                                              e.stopPropagation();
+                                              setDraggingCpId(null);
+                                              setDragOverCpId(null);
+                                            }}
+                                            className={`flex items-center justify-between gap-2.5 p-2 rounded-lg border transition-all text-xs ${
+                                              isCpDragging ? 'opacity-40 border-dashed border-purple-400 dark:border-purple-500 scale-[0.99]' : ''
+                                            } ${
+                                              isCpDragOver ? 'ring-2 ring-purple-500 ring-offset-1 dark:ring-offset-zinc-900 border-purple-400' : ''
+                                            } ${
+                                              cp.isCompleted
+                                                ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-900/40 text-zinc-600 dark:text-zinc-400'
+                                                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 shadow-2xs'
+                                            }`}
+                                          >
+                                            <div className="flex items-center gap-2 flex-1 min-w-0">
+                                              {/* Drag Handle & Reorder Controls for Checkpoint */}
+                                              <div className="flex items-center gap-0.5 text-zinc-400 shrink-0">
+                                                <div
+                                                  className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-grab active:cursor-grabbing rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                                  title="Drag to reorder checkpoint"
+                                                >
+                                                  <GripVertical className="w-3.5 h-3.5" />
+                                                </div>
+                                                <div className="flex flex-col -space-y-1">
+                                                  <button
+                                                    type="button"
+                                                    disabled={cpIdx === 0}
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      moveMilestoneCheckpoint(kpiItem.id, cp.id, 'up');
+                                                    }}
+                                                    title="Move Checkpoint Up"
+                                                    className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
+                                                  >
+                                                    <ChevronUp className="w-3 h-3" />
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    disabled={cpIdx === checkpoints.length - 1}
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      moveMilestoneCheckpoint(kpiItem.id, cp.id, 'down');
+                                                    }}
+                                                    title="Move Checkpoint Down"
+                                                    className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
+                                                  >
+                                                    <ChevronDown className="w-3 h-3" />
+                                                  </button>
+                                                </div>
+                                              </div>
 
-                                          <div className="flex items-center gap-2 shrink-0">
-                                            {cp.targetDate && (
-                                              <span className="text-[10px] text-zinc-400 flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
-                                                <Calendar className="w-2.5 h-2.5" />
-                                                <span>{cp.targetDate}</span>
+                                              {/* Toggle Checkbox */}
+                                              <button
+                                                onClick={() => toggleMilestoneCheckpoint(kpiItem.id, cp.id)}
+                                                title={cp.isCompleted ? 'Mark incomplete' : 'Mark checkpoint complete'}
+                                                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                                                  cp.isCompleted
+                                                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                                                    : 'border-zinc-300 dark:border-zinc-600 hover:border-emerald-500 bg-white dark:bg-zinc-800'
+                                                }`}
+                                              >
+                                                {cp.isCompleted && <CheckCircle2 className="w-3 h-3 fill-current" />}
+                                              </button>
+
+                                              <span
+                                                className={`truncate ${
+                                                  cp.isCompleted ? 'line-through text-zinc-400 dark:text-zinc-500 font-normal' : 'font-medium'
+                                                }`}
+                                              >
+                                                {cp.name}
                                               </span>
-                                            )}
-                                            {cp.isCompleted && cp.completedAt && (
-                                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                                                Done {new Date(cp.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                              </span>
-                                            )}
-                                            <button
-                                              onClick={() => handleOpenCheckpointModal(kpiItem.id, cp)}
-                                              title="Edit checkpoint"
-                                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded transition-colors cursor-pointer"
-                                            >
-                                              <Edit2 className="w-3 h-3" />
-                                            </button>
-                                            <button
-                                              onClick={() => deleteMilestoneCheckpoint(kpiItem.id, cp.id)}
-                                              title="Delete checkpoint"
-                                              className="text-zinc-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer"
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                            </button>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 shrink-0">
+                                              {cp.targetDate && (
+                                                <span className="text-[10px] text-zinc-400 flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
+                                                  <Calendar className="w-2.5 h-2.5" />
+                                                  <span>{cp.targetDate}</span>
+                                                </span>
+                                              )}
+                                              {cp.isCompleted && cp.completedAt && (
+                                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                                  Done {new Date(cp.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                </span>
+                                              )}
+                                              <button
+                                                onClick={() => handleOpenCheckpointModal(kpiItem.id, cp)}
+                                                title="Edit checkpoint"
+                                                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded transition-colors cursor-pointer"
+                                              >
+                                                <Edit2 className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                onClick={() => deleteMilestoneCheckpoint(kpiItem.id, cp.id)}
+                                                title="Delete checkpoint"
+                                                className="text-zinc-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            </div>
                                           </div>
-                                        </div>
-                                      ))}
+                                        );
+                                      })}
                                     </div>
                                   )}
 

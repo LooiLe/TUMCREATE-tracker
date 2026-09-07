@@ -142,7 +142,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
     }
   };
 
-  const handleCompletePasswordLogin = (e: React.FormEvent) => {
+  const handleCompletePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -151,19 +151,40 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       return;
     }
 
-    if (identifiedUser) {
-      setCurrentUser(identifiedUser);
+    if (!identifiedUser) return;
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: identifiedUser.email,
+          password: signInPassword,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || 'Incorrect password.');
+        return;
+      }
+
+      const authenticatedUser: User = data.user;
+      addUser(authenticatedUser);
+      setCurrentUser(authenticatedUser);
       logAudit({
         action: 'login_email_code',
         targetType: 'user',
-        targetId: identifiedUser.id,
-        details: `Signed in via verified email code and password (${identifiedUser.email})`
+        targetId: authenticatedUser.id,
+        details: `Signed in via verified email code and password (${authenticatedUser.email})`
       });
-      setSuccessMsg(`Welcome back, ${identifiedUser.name}!`);
+      setSuccessMsg(`Welcome back, ${authenticatedUser.name}!`);
       setTimeout(() => {
         onClose();
         setSuccessMsg(null);
       }, 700);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Error communicating with authentication service.');
     }
   };
 
@@ -268,6 +289,7 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       id: `user-${Date.now().toString().slice(-4)}`,
       name: name.trim(),
       email: regEmail.trim().toLowerCase(),
+      password: regPassword,
       role,
       availabilityStatus: 'active',
       title: title.trim() || 'Research Associate',
@@ -277,6 +299,20 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       primaryWorkingAreaId: primaryWorkingAreaId || undefined,
       avatarUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`
     };
+
+    // Persist to Supabase with password hashing
+    try {
+      fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...newUser,
+          password: regPassword,
+        }),
+      }).catch(err => console.error('Failed to sync registered user to Supabase:', err));
+    } catch (err) {
+      console.error(err);
+    }
 
     addUser(newUser);
     setCurrentUser(newUser);

@@ -112,6 +112,8 @@ interface StoreContextType {
   getKPIProgress: (kpiId: string) => { percentage: number; total: number; completed: number; status: KPIStatus };
   reorderMilestone: (workingAreaId: string, sourceMilestoneId: string, targetMilestoneId: string) => void;
   moveMilestone: (workingAreaId: string, milestoneId: string, direction: 'up' | 'down') => void;
+  reorderMilestoneCheckpoint: (milestoneId: string, sourceCpId: string, targetCpId: string) => void;
+  moveMilestoneCheckpoint: (milestoneId: string, checkpointId: string, direction: 'up' | 'down') => void;
 
   calendarCategories: CalendarCategory[];
   createCalendarCategory: (name: string, colour: string) => CalendarCategory;
@@ -181,46 +183,37 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: User[] = JSON.parse(saved);
-          const missing = INITIAL_USERS.filter((iu) => !parsed.some((p) => p.id === iu.id));
-          const merged = [...parsed, ...missing].map((u) => {
-            const init = INITIAL_USERS.find((iu) => iu.id === u.id);
-            let updated = { ...u };
-            if (init && !u.primaryWorkingAreaId && init.primaryWorkingAreaId) {
-              updated.primaryWorkingAreaId = init.primaryWorkingAreaId;
-            }
-            if (init && u.isResigned === undefined && init.isResigned !== undefined) {
-              updated.isResigned = init.isResigned;
-              updated.resignedDate = init.resignedDate;
-              updated.resignationReason = init.resignationReason;
-              updated.contributionsSummary = init.contributionsSummary;
-            }
-            return updated;
-          });
-          return merged;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_USERS;
+    return [];
   });
 
   const [currentUser, setCurrentUserState] = useState<User>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.id) return parsed;
+        } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_USERS[0];
+    return null as any;
   });
 
   const [workingAreas, setWorkingAreas] = useState<WorkingArea[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.WORKING_AREAS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: WorkingArea[] = JSON.parse(saved);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_WORKING_AREAS;
+    return [];
   });
 
   const [actions, setActions] = useState<ActionItem[]>(() => {
@@ -229,46 +222,24 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: ActionItem[] = JSON.parse(saved);
-          // If legacy shuttle data is detected, fallback to updated INITIAL_ACTIONS
-          if (parsed.some((a) => a.title?.includes('CAN bus') || a.title?.includes('CETRAN'))) {
-            return INITIAL_ACTIONS;
-          }
-          const missing = INITIAL_ACTIONS.filter((ia) => !parsed.some((p) => p.id === ia.id));
-          if (missing.length > 0) {
-            return [...parsed, ...missing];
-          }
-          return parsed;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_ACTIONS;
+    return [];
   });
 
   const [completionHistory, setCompletionHistory] = useState<CompletionHistoryEntry[]>(() => {
-    const defaultEntries = INITIAL_ACTIONS.filter((a) => a.status === 'completed').map((a) => ({
-      id: `ch_${a.id}`,
-      actionId: a.id,
-      actorId: a.completedBy || a.ownerId,
-      status: 'completed' as ActionStatus,
-      comment: a.completionComment,
-      output: a.completionOutput,
-      completedAt: a.completedAt || a.updatedAt,
-      createdAt: a.completedAt || a.updatedAt,
-    }));
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.COMPLETION_HISTORY);
       if (saved) {
         try {
           const parsed: CompletionHistoryEntry[] = JSON.parse(saved);
-          const missing = defaultEntries.filter((de) => !parsed.some((p) => p.actionId === de.actionId));
-          if (missing.length > 0) {
-            return [...parsed, ...missing];
-          }
-          return parsed;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return defaultEntries;
+    return [];
   });
 
   const [kpis, setKpis] = useState<KPI[]>(() => {
@@ -277,15 +248,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: KPI[] = JSON.parse(saved);
-          // If legacy shuttle data is detected, fallback to updated INITIAL_KPIS
-          if (parsed.some((k) => k.id === 'kpi_1' || k.name?.includes('Autonomous Shuttle') || k.name?.includes('CETRAN'))) {
-            return INITIAL_KPIS;
-          }
-          return parsed;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_KPIS;
+    return [];
   });
 
   const [milestones, setMilestones] = useState<Milestone[]>(() => {
@@ -294,33 +261,24 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: Milestone[] = JSON.parse(saved);
-          // If legacy shuttle data, old numbering, or ownerId is detected, fallback to updated INITIAL_MILESTONES
-          if (parsed.some((m) => m.id === 'ms_1' || m.name?.includes('Sensor Rig') || m.name?.includes('CETRAN') || m.name?.includes('T1-WP') || m.ownerId)) {
-            return INITIAL_MILESTONES;
-          }
-          // Merge checkpoints if missing from saved cache
-          const merged = parsed.map((m) => {
-            const init = INITIAL_MILESTONES.find((im) => im.id === m.id);
-            if (init && (!m.checkpoints || m.checkpoints.length === 0)) {
-              return { ...m, checkpoints: init.checkpoints };
-            }
-            return m;
-          });
-          return merged;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_MILESTONES;
+    return [];
   });
 
   const [calendarCategories, setCalendarCategories] = useState<CalendarCategory[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.CALENDAR_CATEGORIES);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: CalendarCategory[] = JSON.parse(saved);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_CALENDAR_CATEGORIES;
+    return [];
   });
 
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(() => {
@@ -329,14 +287,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: CalendarEvent[] = JSON.parse(saved);
-          if (parsed.some((e) => e.title?.includes('CETRAN') || e.title?.includes('Orin Perception'))) {
-            return INITIAL_CALENDAR_EVENTS;
-          }
-          return parsed;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_CALENDAR_EVENTS;
+    return [];
   });
 
   const [questions, setQuestions] = useState<Question[]>(() => {
@@ -345,44 +300,50 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: Question[] = JSON.parse(saved);
-          if (parsed.some((q) => q.title?.includes('CAN bus') || q.title?.includes('ROS2 camera'))) {
-            return INITIAL_QUESTIONS;
-          }
-          return parsed;
+          return Array.isArray(parsed) ? parsed : [];
         } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_QUESTIONS;
+    return [];
   });
 
   const [questionAnswers, setQuestionAnswers] = useState<QuestionAnswer[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.QUESTION_ANSWERS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: QuestionAnswer[] = JSON.parse(saved);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_QUESTION_ANSWERS;
+    return [];
   });
 
   const [notifications, setNotifications] = useState<AppNotification[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: AppNotification[] = JSON.parse(saved);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_NOTIFICATIONS;
+    return [];
   });
 
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed: AuditLogEntry[] = JSON.parse(saved);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) { console.error(e); }
       }
     }
-    return INITIAL_AUDIT_LOGS;
+    return [];
   });
 
   // Helper to reconcile return dates
@@ -467,20 +428,35 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       .then((payload) => {
         if (payload?.success && payload?.data) {
           const d = payload.data;
-          if (d.users?.length) {
+          if (Array.isArray(d.users)) {
             const { reconciled } = reconcileUsersReturnDate(d.users);
             setUsers(reconciled);
+            // Reconcile active session with live database
+            setCurrentUserState((curr) => {
+              if (!curr) return curr;
+              const matching = reconciled.find(
+                (u: User) => u.id === curr.id || u.email.toLowerCase() === curr.email.toLowerCase()
+              );
+              if (!matching) {
+                // If the user was removed from the database, invalidate local session
+                if (typeof window !== 'undefined') {
+                  localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+                }
+                return null as any;
+              }
+              return { ...curr, ...matching };
+            });
           }
-          if (d.workingAreas?.length) setWorkingAreas(d.workingAreas);
-          if (d.actions?.length) setActions(d.actions);
-          if (d.kpis?.length) setKpis(d.kpis);
-          if (d.milestones?.length) setMilestones(d.milestones);
-          if (d.calendarCategories?.length) setCalendarCategories(d.calendarCategories);
-          if (d.calendarEvents?.length) setCalendarEvents(d.calendarEvents);
-          if (d.questions?.length) setQuestions(d.questions);
-          if (d.questionAnswers?.length) setQuestionAnswers(d.questionAnswers);
-          if (d.notifications?.length) setNotifications(d.notifications);
-          if (d.auditLogs?.length) setAuditLogs(d.auditLogs);
+          if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
+          if (Array.isArray(d.actions)) setActions(d.actions);
+          if (Array.isArray(d.kpis)) setKpis(d.kpis);
+          if (Array.isArray(d.milestones)) setMilestones(d.milestones);
+          if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
+          if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents);
+          if (Array.isArray(d.questions)) setQuestions(d.questions);
+          if (Array.isArray(d.questionAnswers)) setQuestionAnswers(d.questionAnswers);
+          if (Array.isArray(d.notifications)) setNotifications(d.notifications);
+          if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
         }
       })
       .catch((err) => {
@@ -555,7 +531,9 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const signOut = () => {
+    setCurrentUserState(null as any);
     if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
       window.location.href = '/login';
     }
   };
@@ -1128,7 +1106,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const reorderMilestone = (workingAreaId: string, sourceMilestoneId: string, targetMilestoneId: string) => {
     if (sourceMilestoneId === targetMilestoneId) return;
     setMilestones((prev) => {
-      const areaMilestones = prev.filter((m) => m.kpiId === workingAreaId);
+      const areaMilestones = prev.filter((m) => m.workingAreaId === workingAreaId || m.kpiId === workingAreaId);
       const sourceIdx = areaMilestones.findIndex((m) => m.id === sourceMilestoneId);
       const targetIdx = areaMilestones.findIndex((m) => m.id === targetMilestoneId);
       if (sourceIdx === -1 || targetIdx === -1) return prev;
@@ -1139,7 +1117,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
       let areaPointer = 0;
       const next = prev.map((m) => {
-        if (m.kpiId === workingAreaId) {
+        if (m.workingAreaId === workingAreaId || m.kpiId === workingAreaId) {
           return reorderedArea[areaPointer++];
         }
         return m;
@@ -1148,6 +1126,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (typeof window !== 'undefined') {
         localStorage.setItem(STORAGE_KEYS.MILESTONES, JSON.stringify(next));
       }
+      apiPost('/api/milestones/reorder', { milestoneIds: next.map((m) => m.id) });
       return next;
     });
 
@@ -1161,7 +1140,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const moveMilestone = (workingAreaId: string, milestoneId: string, direction: 'up' | 'down') => {
     setMilestones((prev) => {
-      const areaMilestones = prev.filter((m) => m.kpiId === workingAreaId);
+      const areaMilestones = prev.filter((m) => m.workingAreaId === workingAreaId || m.kpiId === workingAreaId);
       const idx = areaMilestones.findIndex((m) => m.id === milestoneId);
       if (idx === -1) return prev;
       const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
@@ -1180,6 +1159,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (typeof window !== 'undefined') {
         localStorage.setItem(STORAGE_KEYS.MILESTONES, JSON.stringify(next));
       }
+      apiPost('/api/milestones/reorder', { milestoneIds: next.map((m) => m.id) });
       return next;
     });
   };
@@ -1256,6 +1236,35 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       status: allDone ? 'completed' : (anyDone ? 'in_progress' : target.status),
       completedAt: allDone ? new Date().toISOString() : undefined,
     });
+  };
+
+  const reorderMilestoneCheckpoint = (milestoneId: string, sourceCpId: string, targetCpId: string) => {
+    if (sourceCpId === targetCpId) return;
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target || !target.checkpoints) return;
+    const cps = [...target.checkpoints];
+    const sourceIdx = cps.findIndex((c) => c.id === sourceCpId);
+    const targetIdx = cps.findIndex((c) => c.id === targetCpId);
+    if (sourceIdx === -1 || targetIdx === -1) return;
+
+    const [moved] = cps.splice(sourceIdx, 1);
+    cps.splice(targetIdx, 0, moved);
+    updateMilestone(milestoneId, { checkpoints: cps });
+  };
+
+  const moveMilestoneCheckpoint = (milestoneId: string, checkpointId: string, direction: 'up' | 'down') => {
+    const target = milestones.find((m) => m.id === milestoneId);
+    if (!target || !target.checkpoints) return;
+    const cps = [...target.checkpoints];
+    const idx = cps.findIndex((c) => c.id === checkpointId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= cps.length) return;
+
+    const temp = cps[idx];
+    cps[idx] = cps[targetIdx];
+    cps[targetIdx] = temp;
+    updateMilestone(milestoneId, { checkpoints: cps });
   };
 
   const getIndividualKPIProgress = (milestoneId: string) => {
@@ -1540,22 +1549,31 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Reset & Export
   const resetToDefaults = () => {
-    setUsers(INITIAL_USERS);
-    setCurrentUserState(INITIAL_USERS[0]);
-    setWorkingAreas(INITIAL_WORKING_AREAS);
-    setActions(INITIAL_ACTIONS);
-    setKpis(INITIAL_KPIS);
-    setMilestones(INITIAL_MILESTONES);
-    setCalendarCategories(INITIAL_CALENDAR_CATEGORIES);
-    setCalendarEvents(INITIAL_CALENDAR_EVENTS);
-    setQuestions(INITIAL_QUESTIONS);
-    setQuestionAnswers(INITIAL_QUESTION_ANSWERS);
-    setNotifications(INITIAL_NOTIFICATIONS);
-    setAuditLogs(INITIAL_AUDIT_LOGS);
-
     if (typeof window !== 'undefined') {
       localStorage.clear();
     }
+    fetch('/api/sync')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (payload?.success && payload?.data) {
+          const d = payload.data;
+          if (Array.isArray(d.users)) {
+            const { reconciled } = reconcileUsersReturnDate(d.users);
+            setUsers(reconciled);
+          }
+          if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
+          if (Array.isArray(d.actions)) setActions(d.actions);
+          if (Array.isArray(d.kpis)) setKpis(d.kpis);
+          if (Array.isArray(d.milestones)) setMilestones(d.milestones);
+          if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
+          if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents);
+          if (Array.isArray(d.questions)) setQuestions(d.questions);
+          if (Array.isArray(d.questionAnswers)) setQuestionAnswers(d.questionAnswers);
+          if (Array.isArray(d.notifications)) setNotifications(d.notifications);
+          if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
+        }
+      })
+      .catch((err) => console.error('Error re-syncing from database:', err));
   };
 
   const exportWorkspaceJSON = () => {
@@ -1660,6 +1678,8 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         getIndividualKPIProgress,
         reorderMilestone,
         moveMilestone,
+        reorderMilestoneCheckpoint,
+        moveMilestoneCheckpoint,
 
         calendarCategories,
         createCalendarCategory,
