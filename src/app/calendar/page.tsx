@@ -82,8 +82,8 @@ export default function CalendarPage() {
   // Agenda view timeframe filter: 'upcoming' | 'month' | 'past' | 'all'
   const [agendaFilter, setAgendaFilter] = useState<'upcoming' | 'month' | 'past' | 'all'>('upcoming');
 
-  // Active anchor date (default anchor is Sep 2, 2026)
-  const [currentDate, setCurrentDate] = useState<Date>(new Date(2026, 8, 2));
+  // Active anchor date (defaults to current date)
+  const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
 
   // Modals & Popups
   const [selectedDetailEvent, setSelectedDetailEvent] = useState<CalendarEvent | null>(null);
@@ -118,8 +118,8 @@ export default function CalendarPage() {
   // Event Form State
   const [eventTitle, setEventTitle] = useState('');
   const [eventCategoryId, setEventCategoryId] = useState(calendarCategories[0]?.id || 'cat_meeting');
-  const [eventStartDate, setEventStartDate] = useState('2026-09-02T10:00');
-  const [eventEndDate, setEventEndDate] = useState('2026-09-02T11:30');
+  const [eventStartDate, setEventStartDate] = useState(() => `${toLocalDateStr(new Date())}T10:00`);
+  const [eventEndDate, setEventEndDate] = useState(() => `${toLocalDateStr(new Date())}T11:30`);
   const [eventAllDay, setEventAllDay] = useState(false);
   const [eventLocation, setEventLocation] = useState('');
   const [eventMeetingUrl, setEventMeetingUrl] = useState('');
@@ -158,7 +158,7 @@ export default function CalendarPage() {
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date(2026, 8, 2));
+    setCurrentDate(new Date());
   };
 
   // Filtered Events (by Category and Participant)
@@ -172,7 +172,7 @@ export default function CalendarPage() {
 
   // Agenda Timeframe Filtered Events (specifically separating upcoming from past)
   const agendaEvents = useMemo(() => {
-    const startOfToday = new Date(2026, 8, 2);
+    const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
     return filteredEvents.filter((evt) => {
@@ -203,7 +203,7 @@ export default function CalendarPage() {
 
   // Agenda Counts for Tabs
   const agendaCounts = useMemo(() => {
-    const startOfToday = new Date(2026, 8, 2);
+    const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
     let upcoming = 0;
@@ -367,7 +367,7 @@ export default function CalendarPage() {
       setEventParticipantIds(evt.participantIds);
       setEditingEvent(evt);
     } else {
-      const baseDate = defaultDateStr || '2026-09-02';
+      const baseDate = defaultDateStr || toLocalDateStr(new Date());
       const start = `${baseDate}T10:00`;
       const end = `${baseDate}T11:00`;
       setEventTitle('');
@@ -816,8 +816,8 @@ export default function CalendarPage() {
                 const startDate = new Date(evt.startAt);
                 const endDate = new Date(evt.endAt);
 
-                // Timing calculation relative to anchor today (Sep 2, 2026)
-                const anchorToday = new Date(2026, 8, 2);
+                // Timing calculation relative to current today
+                const anchorToday = new Date();
                 const startOfAnchor = new Date(anchorToday.getFullYear(), anchorToday.getMonth(), anchorToday.getDate()).getTime();
                 const endOfAnchor = startOfAnchor + 24 * 60 * 60 * 1000 - 1;
                 const startOfTomorrow = endOfAnchor + 1;
@@ -994,7 +994,7 @@ export default function CalendarPage() {
                 {weekDays.map((d, index) => {
                   const dateStr = toLocalDateStr(d);
                   const dayEvents = filteredEvents.filter((e) => getEventLocalDateStr(e.startAt) === dateStr);
-                  const isToday = toLocalDateStr(d) === toLocalDateStr(new Date(2026, 8, 2));
+                  const isToday = toLocalDateStr(d) === toLocalDateStr(new Date());
 
                   return (
                     <div
@@ -1089,7 +1089,7 @@ export default function CalendarPage() {
 
               {monthGridDays.map((cell, idx) => {
                 const dayEvents = filteredEvents.filter((e) => getEventLocalDateStr(e.startAt) === cell.dateStr);
-                const isToday = cell.dateStr === toLocalDateStr(new Date(2026, 8, 2));
+                const isToday = cell.dateStr === toLocalDateStr(new Date());
 
                 return (
                   <div
