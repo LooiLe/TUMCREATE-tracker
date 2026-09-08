@@ -93,6 +93,18 @@ export default function KPIsPage() {
   const [cpTargetDate, setCpTargetDate] = useState('');
   const [cpIsCompleted, setCpIsCompleted] = useState(false);
 
+  // Delete Confirmation States
+  const [workingAreaToDelete, setWorkingAreaToDelete] = useState<{
+    area: WorkingArea;
+    linkedKpiCount: number;
+  } | null>(null);
+  const [kpiToDelete, setKpiToDelete] = useState<Milestone | null>(null);
+  const [checkpointToDelete, setCheckpointToDelete] = useState<{
+    kpiId: string;
+    checkpoint: MilestoneCheckpoint;
+    kpiTitle?: string;
+  } | null>(null);
+
   // Selected Working Area Tab ('all' or wa.id)
   const [selectedAreaTab, setSelectedAreaTab] = useState<string>('all');
   const [kpiSearchQuery, setKpiSearchQuery] = useState<string>('');
@@ -568,11 +580,12 @@ export default function KPIsPage() {
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => {
-                              if (confirm(`Delete Working Area "${wa.name}" and all ${linkedKpis.length} linked KPIs?`)) {
-                                deleteWorkingArea(wa.id);
-                              }
-                            }}
+                            onClick={() =>
+                              setWorkingAreaToDelete({
+                                area: wa,
+                                linkedKpiCount: linkedKpis.length,
+                              })
+                            }
                             title="Delete Working Area"
                             className="p-1.5 text-zinc-500 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                           >
@@ -778,11 +791,7 @@ export default function KPIsPage() {
                                         <Edit2 className="w-3.5 h-3.5" />
                                       </button>
                                       <button
-                                        onClick={() => {
-                                          if (confirm(`Delete KPI "${kpiItem.name}"?`)) {
-                                            deleteMilestone(kpiItem.id);
-                                          }
-                                        }}
+                                        onClick={() => setKpiToDelete(kpiItem)}
                                         title="Delete KPI"
                                         className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                                       >
@@ -942,7 +951,13 @@ export default function KPIsPage() {
                                                 <Edit2 className="w-3 h-3" />
                                               </button>
                                               <button
-                                                onClick={() => deleteMilestoneCheckpoint(kpiItem.id, cp.id)}
+                                                onClick={() =>
+                                                  setCheckpointToDelete({
+                                                    kpiId: kpiItem.id,
+                                                    checkpoint: cp,
+                                                    kpiTitle: kpiItem.name,
+                                                  })
+                                                }
                                                 title="Delete checkpoint"
                                                 className="text-zinc-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer"
                                               >
@@ -1057,20 +1072,44 @@ export default function KPIsPage() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsWorkingAreaModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer"
-                >
-                  {editingWorkingArea ? 'Save Changes' : 'Create Working Area'}
-                </button>
+              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                {editingWorkingArea ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const toDel = editingWorkingArea;
+                      const linked = milestones.filter(
+                        (m) => m.workingAreaId === toDel.id || m.kpiId === toDel.id
+                      );
+                      setIsWorkingAreaModalOpen(false);
+                      setWorkingAreaToDelete({
+                        area: toDel,
+                        linkedKpiCount: linked.length,
+                      });
+                    }}
+                    className="px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsWorkingAreaModalOpen(false)}
+                    className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer transition-colors"
+                  >
+                    {editingWorkingArea ? 'Save Changes' : 'Create Working Area'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -1180,20 +1219,38 @@ export default function KPIsPage() {
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={() => setIsKpiModalOpen(false)}
-                    className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm cursor-pointer"
-                  >
-                    {editingKpi ? 'Save Changes' : 'Create KPI'}
-                  </button>
+                <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                  {editingKpi ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const toDel = editingKpi;
+                        setIsKpiModalOpen(false);
+                        setKpiToDelete(toDel);
+                      }}
+                      className="px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  ) : (
+                    <div />
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsKpiModalOpen(false)}
+                      className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm cursor-pointer transition-colors"
+                    >
+                      {editingKpi ? 'Save Changes' : 'Create KPI'}
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>
@@ -1309,22 +1366,266 @@ export default function KPIsPage() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsCheckpointModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm cursor-pointer"
-                >
-                  {editingCheckpoint ? 'Save Changes' : 'Add Checkpoint'}
-                </button>
+              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                {editingCheckpoint ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const toDel = editingCheckpoint;
+                      setIsCheckpointModalOpen(false);
+                      setCheckpointToDelete({
+                        kpiId: toDel.kpiId,
+                        checkpoint: toDel.checkpoint,
+                        kpiTitle: milestones.find((m) => m.id === toDel.kpiId)?.name,
+                      });
+                    }}
+                    className="px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsCheckpointModalOpen(false)}
+                    className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm cursor-pointer transition-colors"
+                  >
+                    {editingCheckpoint ? 'Save Changes' : 'Add Checkpoint'}
+                  </button>
+                </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Checkpoint Confirmation Modal */}
+      {checkpointToDelete && (
+        <div
+          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setCheckpointToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete Milestone Checkpoint?
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  Are you sure you want to delete this checkpoint? This action cannot be undone and will update KPI progress.
+                </p>
+
+                {/* Checkpoint Details Card */}
+                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white">
+                    {checkpointToDelete.checkpoint.name}
+                  </h4>
+                  {checkpointToDelete.checkpoint.description && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                      {checkpointToDelete.checkpoint.description}
+                    </p>
+                  )}
+                  {checkpointToDelete.kpiTitle && (
+                    <div className="flex items-center gap-1.5 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <Target className="w-3 h-3 text-purple-500 shrink-0" />
+                      <span className="truncate">
+                        KPI: <strong className="font-medium text-zinc-700 dark:text-zinc-300">{checkpointToDelete.kpiTitle}</strong>
+                      </span>
+                    </div>
+                  )}
+                  {checkpointToDelete.checkpoint.targetDate && (
+                    <div className="flex items-center gap-1.5 mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <Calendar className="w-3 h-3 text-zinc-400 shrink-0" />
+                      <span>
+                        Target: {new Date(checkpointToDelete.checkpoint.targetDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setCheckpointToDelete(null)}
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteMilestoneCheckpoint(checkpointToDelete.kpiId, checkpointToDelete.checkpoint.id);
+                  setCheckpointToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Checkpoint</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete KPI Confirmation Modal */}
+      {kpiToDelete && (
+        <div
+          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setKpiToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete KPI?
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  Are you sure you want to delete this KPI? This will permanently remove the KPI and all linked milestone checkpoints.
+                </p>
+
+                {/* KPI Details Card */}
+                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white">
+                    {kpiToDelete.name}
+                  </h4>
+                  {kpiToDelete.description && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                      {kpiToDelete.description}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {(() => {
+                      const wa = workingAreas.find((w) => w.id === kpiToDelete.workingAreaId || w.id === kpiToDelete.kpiId);
+                      return wa ? (
+                        <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-medium">
+                          <Layers className="w-3 h-3 shrink-0" />
+                          <span>{wa.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+                      <ListTodo className="w-3 h-3 text-zinc-400 shrink-0" />
+                      <span>{kpiToDelete.checkpoints?.length || 0} checkpoint{kpiToDelete.checkpoints?.length === 1 ? '' : 's'}</span>
+                    </div>
+                    {kpiToDelete.targetDate && (
+                      <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+                        <Calendar className="w-3 h-3 text-zinc-400 shrink-0" />
+                        <span>Target: {new Date(kpiToDelete.targetDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setKpiToDelete(null)}
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteMilestone(kpiToDelete.id);
+                  setKpiToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete KPI</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Working Area Confirmation Modal */}
+      {workingAreaToDelete && (
+        <div
+          className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setWorkingAreaToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete Working Area?
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  Are you sure you want to delete this working area? This will permanently remove the working area and all {workingAreaToDelete.linkedKpiCount} linked KPIs and their checkpoints.
+                </p>
+
+                {/* Working Area Details Card */}
+                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white">
+                    {workingAreaToDelete.area.name}
+                  </h4>
+                  {workingAreaToDelete.area.description && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                      {workingAreaToDelete.area.description}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-2 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <span className="font-semibold text-rose-600 dark:text-rose-400">
+                      {workingAreaToDelete.linkedKpiCount} linked KPI{workingAreaToDelete.linkedKpiCount === 1 ? '' : 's'} will be deleted
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setWorkingAreaToDelete(null)}
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteWorkingArea(workingAreaToDelete.area.id);
+                  setWorkingAreaToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Working Area</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
