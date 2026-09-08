@@ -709,7 +709,7 @@ export default function ActionsPage() {
               {showAreaColumn && (
                 <th className="py-2.5 px-3 whitespace-nowrap">Working Area</th>
               )}
-              <th className="py-2.5 px-3 text-right whitespace-nowrap">Actions</th>
+              <th className="py-2.5 px-3 text-right whitespace-nowrap">Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
@@ -717,7 +717,6 @@ export default function ActionsPage() {
               const owner = users.find((u) => u.id === act.ownerId);
               const area = workingAreas.find((w) => w.id === act.workingAreaId);
               const overdue = isOverdue(act.dueDate) && act.status !== 'completed';
-              const canEdit = isPIOrAdmin || act.ownerId === currentUser.id;
 
               return (
                 <tr
@@ -848,28 +847,16 @@ export default function ActionsPage() {
                     </td>
                   )}
 
-                  {/* Details / Edit */}
+                  {/* Details */}
                   <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedActionForDetail(act)}
-                        title="View full action details"
-                        className="p-1 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(act)}
-                          title="Edit action"
-                          className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-colors"
-                        >
-                          <Edit2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedActionForDetail(act)}
+                      title="View full action details"
+                      className="p-1 text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
                   </td>
                 </tr>
               );
