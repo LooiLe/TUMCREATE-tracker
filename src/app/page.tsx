@@ -12,7 +12,9 @@ import {
   ROLE_LABELS,
   TimelineRecord,
   TimelineRecordType,
-  TIMELINE_TYPE_CONFIG
+  TIMELINE_TYPE_CONFIG,
+  User,
+  CalendarEvent,
 } from '@/types';
 import {
   CheckSquare,
@@ -57,6 +59,7 @@ export default function ActionsPage() {
     workingAreas,
     users,
     currentUser,
+    calendarCategories,
     createAction,
     updateAction,
     completeAction,
@@ -117,18 +120,33 @@ export default function ActionsPage() {
     return rawArchiveRecords.filter((record) => {
       if (selectedArchiveType !== 'all' && record.type !== selectedArchiveType) return false;
       if (selectedArchiveAreaId !== 'all' && record.workingAreaId !== selectedArchiveAreaId) return false;
-      if (selectedArchiveActorId !== 'all' && record.actorId !== selectedArchiveActorId) return false;
+      if (selectedArchiveActorId !== 'all') {
+        if (record.type === 'event') {
+          const pIds = record.participantIds || (record.rawRecord as CalendarEvent)?.participantIds || [];
+          if (!pIds.includes(selectedArchiveActorId)) return false;
+        } else if (record.actorId !== selectedArchiveActorId) {
+          return false;
+        }
+      }
       if (archiveSearchQuery.trim()) {
         const query = archiveSearchQuery.toLowerCase();
         const titleMatch = record.title.toLowerCase().includes(query);
         const detailsMatch = record.details?.toLowerCase().includes(query) || false;
         const commentMatch = record.comment?.toLowerCase().includes(query) || false;
         const outputMatch = record.output?.toLowerCase().includes(query) || false;
-        if (!titleMatch && !detailsMatch && !commentMatch && !outputMatch) return false;
+        let participantMatch = false;
+        if (record.type === 'event') {
+          const pIds = record.participantIds || (record.rawRecord as CalendarEvent)?.participantIds || [];
+          participantMatch = pIds.some((pId) => {
+            const u = users.find((user) => user.id === pId);
+            return u?.name.toLowerCase().includes(query);
+          });
+        }
+        if (!titleMatch && !detailsMatch && !commentMatch && !outputMatch && !participantMatch) return false;
       }
       return true;
     });
-  }, [rawArchiveRecords, selectedArchiveType, selectedArchiveAreaId, selectedArchiveActorId, archiveSearchQuery]);
+  }, [rawArchiveRecords, selectedArchiveType, selectedArchiveAreaId, selectedArchiveActorId, archiveSearchQuery, users]);
 
   // Sorted Archive Records
   const sortedArchiveRecords = useMemo(() => {
@@ -948,7 +966,48 @@ export default function ActionsPage() {
 
                   {/* People */}
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    {actor ? (
+                    {record.type === 'event' ? (
+                      (() => {
+                        const pIds = record.participantIds || (record.rawRecord as CalendarEvent)?.participantIds || [];
+                        const participants = pIds.map((id) => users.find((u) => u.id === id)).filter((u): u is User => Boolean(u));
+                        if (participants.length === 0) {
+                          return <span className="text-zinc-400 text-[11px]">—</span>;
+                        }
+                        const participantNames = participants.map((p) => p.name).join(', ');
+                        return (
+                          <div
+                            className="flex items-center gap-1.5"
+                            title={`Participants: ${participantNames}`}
+                          >
+                            <div className="flex items-center -space-x-1.5 overflow-hidden shrink-0">
+                              {participants.slice(0, 3).map((p) => (
+                                <div
+                                  key={p.id}
+                                  title={`${p.name} (${ROLE_LABELS[p.role] || p.role})`}
+                                  className="w-5 h-5 rounded-full bg-blue-600 text-white ring-1.5 ring-white dark:ring-zinc-900 flex items-center justify-center text-[9px] font-bold overflow-hidden shrink-0"
+                                >
+                                  {p.avatarUrl ? (
+                                    <img src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />
+                                  ) : (
+                                    p.name.charAt(0)
+                                  )}
+                                </div>
+                              ))}
+                              {participants.length > 3 && (
+                                <div className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 ring-1.5 ring-white dark:ring-zinc-900 flex items-center justify-center text-[8px] font-bold shrink-0">
+                                  +{participants.length - 3}
+                                </div>
+                              )}
+                            </div>
+                            <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[130px]" title={participantNames}>
+                              {participants.length === 1
+                                ? participants[0].name
+                                : `${participants[0].name} +${participants.length - 1}`}
+                            </span>
+                          </div>
+                        );
+                      })()
+                    ) : actor ? (
                       <div className="flex items-center gap-1.5">
                         <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] font-bold overflow-hidden shrink-0">
                           {actor.avatarUrl ? (
@@ -966,9 +1025,27 @@ export default function ActionsPage() {
                     )}
                   </td>
 
-                  {/* Working Area */}
+                  {/* Working Area / Category */}
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    {area ? (
+                    {record.type === 'event' ? (
+                      (() => {
+                        const cat = calendarCategories?.find(
+                          (c) => c.id === (record.rawRecord as CalendarEvent)?.categoryId
+                        );
+                        return cat ? (
+                          <span
+                            className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md max-w-[150px] truncate"
+                            style={{ backgroundColor: `${cat.colour}18`, color: cat.colour }}
+                            title={`Event Category: ${cat.name}`}
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: cat.colour }} />
+                            <span className="truncate">{cat.name}</span>
+                          </span>
+                        ) : (
+                          <span className="text-zinc-400 text-[11px]">—</span>
+                        );
+                      })()
+                    ) : area ? (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md max-w-[150px] truncate"
                         title={area.name}
@@ -1918,12 +1995,31 @@ export default function ActionsPage() {
                                         {formattedDate}
                                       </span>
 
-                                      {area && (
+                                      {record.type === 'event' ? (
+                                        (() => {
+                                          const cat = calendarCategories?.find(
+                                            (c) => c.id === (record.rawRecord as CalendarEvent)?.categoryId
+                                          );
+                                          return cat ? (
+                                            <span
+                                              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border"
+                                              style={{
+                                                backgroundColor: `${cat.colour}15`,
+                                                borderColor: `${cat.colour}30`,
+                                                color: cat.colour,
+                                              }}
+                                            >
+                                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: cat.colour }} />
+                                              <span>{cat.name}</span>
+                                            </span>
+                                          ) : null;
+                                        })()
+                                      ) : area ? (
                                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-800/60 px-2 py-0.5 rounded-md border border-zinc-200/60 dark:border-zinc-700/60">
                                           <Tag className="w-3 h-3 text-zinc-400" />
                                           <span>{area.name}</span>
                                         </span>
-                                      )}
+                                      ) : null}
                                     </div>
 
                                     <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-snug">
@@ -1969,7 +2065,48 @@ export default function ActionsPage() {
                                   </div>
                                 )}
 
-                                {actor && (
+                                {record.type === 'event' ? (
+                                  (() => {
+                                    const pIds = record.participantIds || (record.rawRecord as CalendarEvent)?.participantIds || [];
+                                    const participants = pIds.map((id) => users.find((u) => u.id === id)).filter((u): u is User => Boolean(u));
+                                    return (
+                                      <div className="mt-3 pt-2 border-t border-zinc-100 dark:border-zinc-700/60 flex items-center justify-between text-xs text-zinc-500">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          {participants.length > 0 ? (
+                                            <>
+                                              <div className="flex items-center -space-x-1.5 overflow-hidden shrink-0">
+                                                {participants.slice(0, 4).map((p) => (
+                                                  <div
+                                                    key={p.id}
+                                                    title={`${p.name} (${ROLE_LABELS[p.role] || p.role})`}
+                                                    className="w-5 h-5 rounded-full bg-blue-600 text-white ring-1.5 ring-white dark:ring-zinc-900 flex items-center justify-center text-[9px] font-bold overflow-hidden shrink-0"
+                                                  >
+                                                    {p.avatarUrl ? (
+                                                      <img src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />
+                                                    ) : (
+                                                      p.name.charAt(0)
+                                                    )}
+                                                  </div>
+                                                ))}
+                                                {participants.length > 4 && (
+                                                  <div className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 ring-1.5 ring-white dark:ring-zinc-900 flex items-center justify-center text-[8px] font-bold shrink-0">
+                                                    +{participants.length - 4}
+                                                  </div>
+                                                )}
+                                              </div>
+                                              <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[280px]" title={participants.map((p) => p.name).join(', ')}>
+                                                {participants.map((p) => p.name).join(', ')}
+                                              </span>
+                                            </>
+                                          ) : (
+                                            <span className="text-zinc-400 text-[11px]">No participants recorded</span>
+                                          )}
+                                        </div>
+                                        <span className="text-[11px] text-zinc-400 shrink-0">{record.quarter}</span>
+                                      </div>
+                                    );
+                                  })()
+                                ) : actor && (
                                   <div className="mt-3 pt-2 border-t border-zinc-100 dark:border-zinc-700/60 flex items-center justify-between text-xs text-zinc-500">
                                     <div className="flex items-center gap-2">
                                       <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
@@ -2522,8 +2659,49 @@ export default function ActionsPage() {
               {/* Metadata Badges */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 text-xs">
                 <div>
-                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Responsible Person</div>
-                  {actor ? (
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">
+                    {selectedRecordForDetail.type === 'event' ? 'Participants' : 'Responsible Person'}
+                  </div>
+                  {selectedRecordForDetail.type === 'event' ? (
+                    (() => {
+                      const pIds = selectedRecordForDetail.participantIds || (selectedRecordForDetail.rawRecord as CalendarEvent)?.participantIds || [];
+                      const participants = pIds
+                        .map((id) => users.find((u) => u.id === id))
+                        .filter((u): u is User => Boolean(u));
+                      const creator = users.find((u) => u.id === (selectedRecordForDetail.rawRecord as CalendarEvent)?.createdBy);
+
+                      return (
+                        <div className="mt-1 space-y-1.5">
+                          {participants.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {participants.map((p) => (
+                                <span
+                                  key={p.id}
+                                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 font-medium text-[11px]"
+                                >
+                                  <div className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[8px] font-bold overflow-hidden shrink-0">
+                                    {p.avatarUrl ? (
+                                      <img src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                      p.name.charAt(0)
+                                    )}
+                                  </div>
+                                  <span>{p.name}</span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-zinc-500 mt-1 block">No participants</span>
+                          )}
+                          {creator && (
+                            <div className="text-[10px] text-zinc-400">
+                              Logged by: <span className="font-medium text-zinc-600 dark:text-zinc-300">{creator.name}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : actor ? (
                     <div className="flex items-center gap-2 mt-1">
                       <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
                         {actor.avatarUrl ? (
@@ -2543,8 +2721,33 @@ export default function ActionsPage() {
                 </div>
 
                 <div>
-                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Working Area</div>
-                  {area ? (
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">
+                    {selectedRecordForDetail.type === 'event' ? 'Category / Working Area' : 'Working Area'}
+                  </div>
+                  {selectedRecordForDetail.type === 'event' ? (
+                    (() => {
+                      const cat = calendarCategories?.find(
+                        (c) => c.id === (selectedRecordForDetail.rawRecord as CalendarEvent)?.categoryId
+                      );
+                      const loc = (selectedRecordForDetail.rawRecord as CalendarEvent)?.location;
+                      return (
+                        <div className="mt-1 space-y-1">
+                          <div className="flex items-center gap-1.5 text-zinc-800 dark:text-zinc-200 font-semibold">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: cat?.colour || '#3B82F6' }}
+                            />
+                            <span>{cat?.name || 'Calendar Event'}</span>
+                          </div>
+                          {loc && (
+                            <div className="text-[11px] text-zinc-500 truncate" title={loc}>
+                              📍 {loc}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : area ? (
                     <div className="flex items-center gap-1 mt-1 text-zinc-800 dark:text-zinc-200 font-semibold">
                       <Tag className="w-3.5 h-3.5 text-blue-600" />
                       <span>{area.name}</span>
@@ -2600,6 +2803,17 @@ export default function ActionsPage() {
                 >
                   Close
                 </button>
+
+                {selectedRecordForDetail.type === 'event' && (
+                  <Link
+                    href={selectedRecordForDetail.linkUrl}
+                    onClick={() => setSelectedRecordForDetail(null)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>View in Calendar</span>
+                  </Link>
+                )}
 
                 {selectedRecordForDetail.type === 'action' && (isPIOrAdmin || selectedRecordForDetail.actorId === currentUser.id) && (
                   <button

@@ -362,6 +362,7 @@ export interface TimelineRecord {
   date: string; // ISO string or YYYY-MM-DD
   quarter: string; // e.g. "2026-Q3"
   actorId?: string; // owner or actor
+  participantIds?: string[]; // participants for events or multi-user records
   workingAreaId?: string;
   details?: string;
   comment?: string;

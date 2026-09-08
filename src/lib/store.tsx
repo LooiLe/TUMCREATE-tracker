@@ -993,6 +993,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           date,
           quarter,
           actorId: e.createdBy,
+          participantIds: e.participantIds || [],
           details: e.description || e.location || 'Completed calendar event',
           rawRecord: e,
           linkUrl: `/calendar?event=${e.id}`,
