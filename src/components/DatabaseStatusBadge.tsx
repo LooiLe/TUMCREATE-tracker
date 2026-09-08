@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Database, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
+import { useStore } from '@/lib/store';
 
 interface DbStatus {
   connected: boolean;
@@ -12,10 +13,12 @@ interface DbStatus {
 }
 
 export function DatabaseStatusBadge() {
+  const { lastSyncedAt, isSyncing } = useStore();
   const [status, setStatus] = useState<DbStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [showFull, setShowFull] = useState(false);
+  const [syncTimeAgo, setSyncTimeAgo] = useState('Just now');
 
   const checkStatus = async () => {
     setLoading(true);
@@ -43,6 +46,27 @@ export function DatabaseStatusBadge() {
     checkStatus();
   }, []);
 
+  useEffect(() => {
+    const updateAgo = () => {
+      if (!lastSyncedAt) {
+        setSyncTimeAgo('On app load');
+        return;
+      }
+      const diffSec = Math.floor((Date.now() - lastSyncedAt.getTime()) / 1000);
+      if (diffSec < 45) {
+        setSyncTimeAgo('Just now');
+      } else if (diffSec < 90) {
+        setSyncTimeAgo('1m ago');
+      } else {
+        setSyncTimeAgo(`${Math.floor(diffSec / 60)}m ago`);
+      }
+    };
+
+    updateAgo();
+    const interval = setInterval(updateAgo, 15000);
+    return () => clearInterval(interval);
+  }, [lastSyncedAt]);
+
   return (
     <div
       className="fixed bottom-3 right-3 z-50"
@@ -54,16 +78,24 @@ export function DatabaseStatusBadge() {
         <button
           onClick={() => { setShowFull(true); setExpanded(!expanded); }}
           className={`w-6 h-6 rounded-full flex items-center justify-center shadow-md border transition-all ${
-            loading
+            loading || isSyncing
               ? 'bg-zinc-800 border-zinc-600'
               : status?.connected
               ? 'bg-emerald-950/80 border-emerald-700/50 hover:bg-emerald-900'
               : 'bg-rose-950/80 border-rose-700/50 hover:bg-rose-900'
           }`}
-          title={loading ? 'Checking DB...' : status?.connected ? `DB Connected (${status.latencyMs})` : 'DB Disconnected'}
+          title={
+            isSyncing 
+              ? 'Syncing data...' 
+              : loading 
+              ? 'Checking DB...' 
+              : status?.connected 
+              ? `DB Connected (${status.latencyMs}) · Synced ${syncTimeAgo}` 
+              : 'DB Disconnected'
+          }
         >
           <span className={`w-2 h-2 rounded-full ${
-            loading ? 'bg-zinc-400 animate-pulse' : status?.connected ? 'bg-emerald-400' : 'bg-rose-400'
+            loading || isSyncing ? 'bg-amber-400 animate-pulse' : status?.connected ? 'bg-emerald-400' : 'bg-rose-400'
           }`} />
         </button>
       ) : (
@@ -83,10 +115,14 @@ export function DatabaseStatusBadge() {
             <span className="flex items-center gap-1.5">
               <RefreshCw className="w-3 h-3 animate-spin" /> Checking DB...
             </span>
+          ) : isSyncing ? (
+            <span className="flex items-center gap-1.5 text-amber-300">
+              <RefreshCw className="w-3 h-3 animate-spin text-amber-400" /> Syncing...
+            </span>
           ) : status?.connected ? (
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              Supabase DB Connected ({status.latencyMs})
+              Connected &bull; Synced {syncTimeAgo}
             </span>
           ) : (
             <span className="flex items-center gap-1.5">
@@ -104,14 +140,17 @@ export function DatabaseStatusBadge() {
             <button 
               onClick={(e) => { e.stopPropagation(); checkStatus(); }}
               className="text-zinc-400 hover:text-white flex items-center gap-1 text-[11px]"
+              title="Test connection latency"
             >
-              <RefreshCw className="w-3 h-3" /> Refresh
+              <RefreshCw className="w-3 h-3" /> Test Ping
             </button>
           </div>
           <p className="text-[11px] text-zinc-400">{status.message}</p>
           <div className="grid grid-cols-2 gap-1 text-[10px] text-zinc-400 pt-1">
             <div>Environment: <span className="text-zinc-200">{status.environment || 'local'}</span></div>
             <div>Platform: <span className="text-zinc-200">{status.isVercel ? 'Vercel' : 'Local'}</span></div>
+            <div>Data Sync: <span className="text-zinc-200">{isSyncing ? 'Syncing...' : syncTimeAgo}</span></div>
+            <div>Auto-Sync: <span className="text-emerald-400">Smart Heartbeat</span></div>
           </div>
         </div>
       )}

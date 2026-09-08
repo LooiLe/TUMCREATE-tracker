@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   const start = Date.now();
   const rawDbUrl = process.env.DATABASE_URL || '';
   const isVercel = !!process.env.VERCEL;
@@ -33,34 +33,53 @@ export async function GET() {
       SELECT NOW() as current_time, VERSION() as version;
     `;
 
-    // Query table counts for PRD v7 entities
-    const [
-      userCount,
-      workingAreaCount,
-      actionCount,
-      kpiCount,
-      milestoneCount,
-      categoryCount,
-      eventCount,
-      questionCount,
-      answerCount,
-      notificationCount,
-      auditLogCount,
-    ] = await Promise.all([
-      prisma.user.count().catch(() => 0),
-      prisma.workingArea.count().catch(() => 0),
-      prisma.actionItem.count().catch(() => 0),
-      prisma.kPI.count().catch(() => 0),
-      prisma.milestone.count().catch(() => 0),
-      prisma.calendarCategory.count().catch(() => 0),
-      prisma.calendarEvent.count().catch(() => 0),
-      prisma.question.count().catch(() => 0),
-      prisma.questionAnswer.count().catch(() => 0),
-      prisma.notification.count().catch(() => 0),
-      prisma.auditLog.count().catch(() => 0),
-    ]);
-
     const latencyMs = Date.now() - start;
+
+    // Optional table counts only if ?counts=true is requested (avoids 11 redundant queries on status badge ping)
+    const { searchParams } = new URL(request.url);
+    const includeCounts = searchParams.get('counts') === 'true';
+
+    let tables: Record<string, number> | undefined = undefined;
+    if (includeCounts) {
+      const [
+        userCount,
+        workingAreaCount,
+        actionCount,
+        kpiCount,
+        milestoneCount,
+        categoryCount,
+        eventCount,
+        questionCount,
+        answerCount,
+        notificationCount,
+        auditLogCount,
+      ] = await Promise.all([
+        prisma.user.count().catch(() => 0),
+        prisma.workingArea.count().catch(() => 0),
+        prisma.actionItem.count().catch(() => 0),
+        prisma.kPI.count().catch(() => 0),
+        prisma.milestone.count().catch(() => 0),
+        prisma.calendarCategory.count().catch(() => 0),
+        prisma.calendarEvent.count().catch(() => 0),
+        prisma.question.count().catch(() => 0),
+        prisma.questionAnswer.count().catch(() => 0),
+        prisma.notification.count().catch(() => 0),
+        prisma.auditLog.count().catch(() => 0),
+      ]);
+      tables = {
+        users: userCount,
+        workingAreas: workingAreaCount,
+        actions: actionCount,
+        kpis: kpiCount,
+        milestones: milestoneCount,
+        calendarCategories: categoryCount,
+        events: eventCount,
+        questions: questionCount,
+        questionAnswers: answerCount,
+        notifications: notificationCount,
+        auditLogs: auditLogCount,
+      };
+    }
 
     return NextResponse.json({
       status: 'success',
@@ -73,19 +92,7 @@ export async function GET() {
       databaseInfo: {
         timestamp: result[0]?.current_time,
         serverVersion: result[0]?.version?.split(' ')?.[0] || 'PostgreSQL',
-        tables: {
-          users: userCount,
-          workingAreas: workingAreaCount,
-          actions: actionCount,
-          kpis: kpiCount,
-          milestones: milestoneCount,
-          calendarCategories: categoryCount,
-          events: eventCount,
-          questions: questionCount,
-          questionAnswers: answerCount,
-          notifications: notificationCount,
-          auditLogs: auditLogCount,
-        }
+        ...(tables ? { tables } : {}),
       }
     }, { status: 200 });
 

@@ -214,10 +214,10 @@ export function Header() {
                 <Image 
                   src="/logo.png" 
                   alt="TUMCREATE Logo" 
-                  width={120} 
-                  height={25} 
-                  style={{ width: 'auto', height: '24px' }}
-                  className="h-6 w-auto object-contain group-hover:opacity-90 transition-opacity shrink-0"
+                  width={216} 
+                  height={24} 
+                  style={{ width: '110px', height: 'auto' }}
+                  className="object-contain group-hover:opacity-90 transition-opacity shrink-0"
                   priority
                 />
                 <div className="h-5 w-px bg-zinc-200 dark:bg-zinc-700 mx-0.5 shrink-0" />

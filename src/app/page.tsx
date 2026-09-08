@@ -182,6 +182,9 @@ export default function ActionsPage() {
   // Action Detail Modal State
   const [selectedActionForDetail, setSelectedActionForDetail] = useState<ActionItem | null>(null);
 
+  // Action Deletion Confirmation Modal State
+  const [actionToDelete, setActionToDelete] = useState<ActionItem | null>(null);
+
   // Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingAction, setEditingAction] = useState<ActionItem | null>(null);
@@ -2370,20 +2373,39 @@ export default function ActionsPage() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm"
-                >
-                  {editingAction ? 'Save Changes' : 'Create Action'}
-                </button>
+              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                {editingAction && (isPIOrAdmin || editingAction.ownerId === currentUser.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const act = editingAction;
+                      setIsCreateModalOpen(false);
+                      setEditingAction(null);
+                      setActionToDelete(act);
+                    }}
+                    className="px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Action</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateModalOpen(false)}
+                    className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer transition-colors"
+                  >
+                    {editingAction ? 'Save Changes' : 'Create Action'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -2571,13 +2593,8 @@ export default function ActionsPage() {
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (confirm(`Delete action: "${selectedActionForDetail.title}"?`)) {
-                          deleteAction(selectedActionForDetail.id);
-                          setSelectedActionForDetail(null);
-                        }
-                      }}
-                      className="px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-xl flex items-center gap-1 transition-colors"
+                      onClick={() => setActionToDelete(selectedActionForDetail)}
+                      className="px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete</span>
@@ -2803,25 +2820,131 @@ export default function ActionsPage() {
                 )}
 
                 {selectedRecordForDetail.type === 'action' && (isPIOrAdmin || selectedRecordForDetail.actorId === currentUser.id) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const raw = selectedRecordForDetail.rawRecord as ActionItem;
-                      const targetAction = actions.find((a) => a.id === raw.id) || raw;
-                      setSelectedRecordForDetail(null);
-                      handleOpenEditModal(targetAction);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors cursor-pointer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    <span>Edit Action</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const raw = selectedRecordForDetail.rawRecord as ActionItem;
+                        const targetAction = actions.find((a) => a.id === raw.id) || raw;
+                        setActionToDelete(targetAction);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const raw = selectedRecordForDetail.rawRecord as ActionItem;
+                        const targetAction = actions.find((a) => a.id === raw.id) || raw;
+                        setSelectedRecordForDetail(null);
+                        handleOpenEditModal(targetAction);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit Action</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
           </div>
         );
       })()}
+
+      {/* Delete Action Confirmation Modal */}
+      {actionToDelete && (
+        <div
+          className="fixed inset-0 z-70 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setActionToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete Action?
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  Are you sure you want to delete this action? This will permanently remove the action from the tracker.
+                </p>
+
+                {/* Action Details Card */}
+                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white leading-snug break-words">
+                    {actionToDelete.title}
+                  </h4>
+                  {actionToDelete.notes && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                      {actionToDelete.notes}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {(() => {
+                      const owner = users.find((u) => u.id === actionToDelete.ownerId);
+                      return owner ? (
+                        <div className="flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium">
+                          <UserIcon className="w-3 h-3 text-zinc-400 shrink-0" />
+                          <span>{owner.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    {(() => {
+                      const area = getAreaInfo(actionToDelete.workingAreaId);
+                      return area ? (
+                        <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-medium">
+                          <Layers className="w-3 h-3 shrink-0" />
+                          <span>{area.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    {actionToDelete.dueDate && (
+                      <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+                        <Calendar className="w-3 h-3 text-zinc-400 shrink-0" />
+                        <span>Due: {actionToDelete.dueDate}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setActionToDelete(null)}
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteAction(actionToDelete.id);
+                  if (selectedActionForDetail?.id === actionToDelete.id) {
+                    setSelectedActionForDetail(null);
+                  }
+                  if (selectedRecordForDetail?.rawRecord && (selectedRecordForDetail.rawRecord as ActionItem).id === actionToDelete.id) {
+                    setSelectedRecordForDetail(null);
+                  }
+                  setActionToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Action</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

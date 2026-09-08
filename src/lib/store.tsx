@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useMemo } from 'react';
 import {
   User,
   WorkingArea,
@@ -156,6 +156,9 @@ interface StoreContextType {
   resetToDefaults: () => void;
   exportWorkspaceJSON: () => void;
   exportActionsCSV: () => void;
+
+  lastSyncedAt: Date | null;
+  isSyncing: boolean;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
@@ -355,6 +358,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return [];
   });
 
+  // Multi-user smart sync state (free-tier optimized)
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const lastSyncTimeRef = useRef<number>(0);
+  const isSyncingRef = useRef<boolean>(false);
+  const lastUserActivityRef = useRef<number>(Date.now());
+
   // Helper to reconcile return dates
   const reconcileUsersReturnDate = (userList: User[]) => {
     const now = new Date();
@@ -382,6 +392,71 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     });
 
     return { reconciled, changed, activatedNames };
+  };
+
+  const applySyncPayload = (payload: any) => {
+    if (!payload?.success || !payload?.data) return;
+    const d = payload.data;
+    if (Array.isArray(d.users)) {
+      const seen = new Set<string>();
+      const uniqueUsers = d.users.filter((u: User) => {
+        if (!u.id || seen.has(u.id)) return false;
+        seen.add(u.id);
+        return true;
+      });
+      const { reconciled } = reconcileUsersReturnDate(uniqueUsers);
+      setUsers(reconciled);
+      // Reconcile active session with live database
+      setCurrentUserState((curr) => {
+        if (!curr) return curr;
+        const matching = reconciled.find(
+          (u: User) => u.id === curr.id || u.email.toLowerCase() === curr.email.toLowerCase()
+        );
+        if (!matching) {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+          }
+          return null as any;
+        }
+        return { ...curr, ...matching };
+      });
+    }
+    if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
+    if (Array.isArray(d.actions)) {
+      setActions(d.actions);
+      const existingActionIds = new Set((d.actions as ActionItem[]).map((a) => a.id));
+      setCompletionHistory((prev) => prev.filter((ch) => existingActionIds.has(ch.actionId)));
+    }
+    if (Array.isArray(d.kpis)) setKpis(d.kpis);
+    if (Array.isArray(d.milestones)) setMilestones(d.milestones);
+    if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
+    if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents);
+    if (Array.isArray(d.questions)) setQuestions(d.questions);
+    if (Array.isArray(d.questionAnswers)) setQuestionAnswers(d.questionAnswers);
+    if (Array.isArray(d.notifications)) setNotifications(d.notifications);
+    if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
+  };
+
+  const syncWithDatabase = async (source = 'auto') => {
+    if (isSyncingRef.current) return;
+    isSyncingRef.current = true;
+    setIsSyncing(true);
+
+    try {
+      const res = await fetch('/api/sync');
+      if (res.ok) {
+        const payload = await res.json();
+        applySyncPayload(payload);
+        const now = Date.now();
+        lastSyncTimeRef.current = now;
+        setLastSyncedAt(new Date(now));
+      }
+    } catch (err) {
+      console.debug(`Database sync (${source}) operating in offline/fallback mode:`, err);
+    } finally {
+      isSyncingRef.current = false;
+      setIsSyncing(false);
+    }
   };
 
   useEffect(() => {
@@ -424,67 +499,72 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       });
     };
 
-    // Run reconciliation on mount
+    // Run local date reconciliation & initial database sync on mount
     checkAndReconcile();
+    syncWithDatabase('mount');
 
-    // Check periodically (every 30 seconds) and when user refocuses window
-    const interval = setInterval(checkAndReconcile, 30000);
-    window.addEventListener('focus', checkAndReconcile);
+    // 1. User activity tracker to detect idle state (15-minute inactivity protection)
+    const handleUserActivity = () => {
+      lastUserActivityRef.current = Date.now();
+    };
+    window.addEventListener('mousemove', handleUserActivity, { passive: true });
+    window.addEventListener('keydown', handleUserActivity, { passive: true });
+    window.addEventListener('click', handleUserActivity, { passive: true });
+    window.addEventListener('scroll', handleUserActivity, { passive: true });
+    window.addEventListener('touchstart', handleUserActivity, { passive: true });
 
-    // Production Supabase sync on mount (Supabase as source of truth)
-    fetch('/api/sync')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        if (payload?.success && payload?.data) {
-          const d = payload.data;
-          if (Array.isArray(d.users)) {
-            const seen = new Set<string>();
-            const uniqueUsers = d.users.filter((u: User) => {
-              if (!u.id || seen.has(u.id)) return false;
-              seen.add(u.id);
-              return true;
-            });
-            const { reconciled } = reconcileUsersReturnDate(uniqueUsers);
-            setUsers(reconciled);
-            // Reconcile active session with live database
-            setCurrentUserState((curr) => {
-              if (!curr) return curr;
-              const matching = reconciled.find(
-                (u: User) => u.id === curr.id || u.email.toLowerCase() === curr.email.toLowerCase()
-              );
-              if (!matching) {
-                // If the user was removed from the database, invalidate local session
-                if (typeof window !== 'undefined') {
-                  localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-                }
-                return null as any;
-              }
-              return { ...curr, ...matching };
-            });
-          }
-          if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
-          if (Array.isArray(d.actions)) {
-            setActions(d.actions);
-            const existingActionIds = new Set((d.actions as ActionItem[]).map((a) => a.id));
-            setCompletionHistory((prev) => prev.filter((ch) => existingActionIds.has(ch.actionId)));
-          }
-          if (Array.isArray(d.kpis)) setKpis(d.kpis);
-          if (Array.isArray(d.milestones)) setMilestones(d.milestones);
-          if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
-          if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents);
-          if (Array.isArray(d.questions)) setQuestions(d.questions);
-          if (Array.isArray(d.questionAnswers)) setQuestionAnswers(d.questionAnswers);
-          if (Array.isArray(d.notifications)) setNotifications(d.notifications);
-          if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
-        }
-      })
-      .catch((err) => {
-        console.debug('Operating in local workspace storage mode:', err);
-      });
+    // 2. Throttled Tab Focus & Visibility Sync (Cooldown: 90 seconds)
+    const handleFocusOrVisible = () => {
+      handleUserActivity();
+      checkAndReconcile();
+
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+
+      const elapsed = Date.now() - lastSyncTimeRef.current;
+      if (elapsed >= 90_000) {
+        syncWithDatabase('focus_return');
+      }
+    };
+
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    // 3. Gentle Active Heartbeat: 4 minutes +/- 20s random jitter (avoids 20 users synchronizing requests)
+    const jitter = Math.floor((Math.random() * 40 - 20) * 1000);
+    const heartbeatIntervalMs = 240_000 + jitter; // ~220s to ~260s
+
+    const heartbeatTimer = setInterval(() => {
+      checkAndReconcile();
+
+      // Don't poll if the tab is hidden or minimized
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+
+      // Don't poll if user has been inactive for >15 minutes (protects overnight/idle tabs)
+      const idleElapsed = Date.now() - lastUserActivityRef.current;
+      if (idleElapsed > 15 * 60 * 1000) {
+        return;
+      }
+
+      // Don't poll if a focus sync occurred recently (<90s)
+      const elapsedSinceSync = Date.now() - lastSyncTimeRef.current;
+      if (elapsedSinceSync >= 90_000) {
+        syncWithDatabase('heartbeat');
+      }
+    }, heartbeatIntervalMs);
 
     return () => {
-      clearInterval(interval);
-      window.removeEventListener('focus', checkAndReconcile);
+      clearInterval(heartbeatTimer);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+      window.removeEventListener('mousemove', handleUserActivity);
+      window.removeEventListener('keydown', handleUserActivity);
+      window.removeEventListener('click', handleUserActivity);
+      window.removeEventListener('scroll', handleUserActivity);
+      window.removeEventListener('touchstart', handleUserActivity);
     };
   }, []);
 
@@ -1636,32 +1716,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (typeof window !== 'undefined') {
       localStorage.clear();
     }
-    fetch('/api/sync')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        if (payload?.success && payload?.data) {
-          const d = payload.data;
-          if (Array.isArray(d.users)) {
-            const { reconciled } = reconcileUsersReturnDate(d.users);
-            setUsers(reconciled);
-          }
-          if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
-          if (Array.isArray(d.actions)) {
-            setActions(d.actions);
-            const existingActionIds = new Set((d.actions as ActionItem[]).map((a) => a.id));
-            setCompletionHistory((prev) => prev.filter((ch) => existingActionIds.has(ch.actionId)));
-          }
-          if (Array.isArray(d.kpis)) setKpis(d.kpis);
-          if (Array.isArray(d.milestones)) setMilestones(d.milestones);
-          if (Array.isArray(d.calendarCategories)) setCalendarCategories(d.calendarCategories);
-          if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents);
-          if (Array.isArray(d.questions)) setQuestions(d.questions);
-          if (Array.isArray(d.questionAnswers)) setQuestionAnswers(d.questionAnswers);
-          if (Array.isArray(d.notifications)) setNotifications(d.notifications);
-          if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
-        }
-      })
-      .catch((err) => console.error('Error re-syncing from database:', err));
+    syncWithDatabase('reset');
   };
 
   const exportWorkspaceJSON = () => {
@@ -1803,6 +1858,9 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         resetToDefaults,
         exportWorkspaceJSON,
         exportActionsCSV,
+
+        lastSyncedAt,
+        isSyncing,
       }}
     >
       {children}

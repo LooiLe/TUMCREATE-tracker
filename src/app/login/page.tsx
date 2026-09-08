@@ -369,10 +369,10 @@ export default function LoginPage() {
             <Image 
               src="/logo.png" 
               alt="TUMCREATE Logo" 
-              width={140} 
+              width={288} 
               height={32} 
-              style={{ width: 'auto', height: '32px' }}
-              className="h-8 w-auto object-contain"
+              style={{ width: '204px', height: 'auto' }}
+              className="object-contain"
               priority
             />
           </div>
