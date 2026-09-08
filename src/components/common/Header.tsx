@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store';
-import { 
+import {
   CheckSquare,
   Target,
   Calendar as CalendarIcon,
@@ -52,21 +52,21 @@ const AVATAR_PRESETS = [
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { 
-    currentUser, 
-    setCurrentUser, 
+  const {
+    currentUser,
+    setCurrentUser,
     signOut,
-    users, 
+    users,
     updateUser,
     updateAvailabilityStatus,
-    resetToDefaults, 
-    exportActionsCSV, 
+    resetToDefaults,
+    exportActionsCSV,
     exportWorkspaceJSON,
     workingAreas,
     notifications,
     unreadNotificationsCount,
     markNotificationRead,
-    markAllNotificationsRead 
+    markAllNotificationsRead
   } = useStore();
 
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
@@ -207,15 +207,15 @@ export function Header() {
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800 transition-colors">
         <div className="w-full max-w-[1280px] 2xl:max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6">
           <div className="flex items-center justify-between gap-2 md:gap-4 h-16">
-            
+
             {/* Logo & Brand */}
             <div className="flex items-center shrink-0">
               <Link href="/" className="flex items-center gap-2.5 group py-1 shrink-0">
-                <Image 
-                  src="/logo.png" 
-                  alt="TUMCREATE Logo" 
-                  width={216} 
-                  height={24} 
+                <Image
+                  src="/logo.png"
+                  alt="TUMCREATE Logo"
+                  width={216}
+                  height={24}
                   style={{ width: '110px', height: 'auto' }}
                   className="object-contain group-hover:opacity-90 transition-opacity shrink-0"
                   priority
@@ -242,11 +242,10 @@ export function Header() {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-                        isActive
+                      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${isActive
                           ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 shadow-xs'
                           : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/60'
-                      }`}
+                        }`}
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600 dark:text-blue-400' : ''}`} />
                       <span>{item.label}</span>
@@ -259,7 +258,7 @@ export function Header() {
             {/* Right Actions */}
             {!isLoginPage && (
               <div className="flex items-center gap-1.5 sm:gap-2">
-                
+
                 {/* Export Dropdown */}
                 <div className="relative">
                   <button
@@ -354,9 +353,8 @@ export function Header() {
                                 if (notif.targetType === 'question') router.push('/questions');
                                 setShowNotifications(false);
                               }}
-                              className={`p-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 cursor-pointer transition-colors ${
-                                !notif.isRead ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
-                              }`}
+                              className={`p-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 cursor-pointer transition-colors ${!notif.isRead ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
+                                }`}
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="font-semibold text-xs text-zinc-900 dark:text-zinc-100">
@@ -393,8 +391,8 @@ export function Header() {
                           currentUser?.name?.charAt(0) || 'U'
                         )}
                       </div>
-                      <span 
-                        className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900" 
+                      <span
+                        className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900"
                         style={{ backgroundColor: currentStatusConfig.color }}
                         title={currentStatusConfig.label}
                       />
@@ -491,9 +489,8 @@ export function Header() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded text-[10px] font-medium whitespace-nowrap ${
-                    isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
+                  className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded text-[10px] font-medium whitespace-nowrap ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
@@ -529,11 +526,10 @@ export function Header() {
                         type="button"
                         key={st}
                         onClick={() => setNewStatus(st)}
-                        className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition-all ${
-                          isPicked
+                        className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition-all ${isPicked
                             ? 'border-blue-600 bg-blue-50/50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300 shadow-xs'
                             : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                        }`}
+                          }`}
                       >
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cfg.color }} />
                         <span className="truncate">{cfg.label}</span>
@@ -639,8 +635,8 @@ export function Header() {
                     {isOnboarding ? 'Complete Your Profile' : 'Edit Profile & Information'}
                   </h3>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {isOnboarding 
-                      ? 'Welcome to TUMCREATE Progress! Set your role, title, and profile picture.' 
+                    {isOnboarding
+                      ? 'Welcome to TUMCREATE Progress! Set your role, title, and profile picture.'
                       : 'Customize your name, role, title, and profile photo.'}
                   </p>
                 </div>
@@ -690,7 +686,7 @@ export function Header() {
                           (editName || 'U').charAt(0)
                         )}
                       </div>
-                      <span 
+                      <span
                         className="absolute bottom-1 right-1 w-4 h-4 rounded-full ring-2 ring-white dark:ring-zinc-900"
                         style={{ backgroundColor: currentStatusConfig.color }}
                         title="Current availability status"
@@ -756,11 +752,10 @@ export function Header() {
                             key={idx}
                             onClick={() => setEditAvatarUrl(preset.url)}
                             title={preset.label}
-                            className={`relative rounded-full aspect-square overflow-hidden border-2 transition-transform hover:scale-105 cursor-pointer ${
-                              isSelected
+                            className={`relative rounded-full aspect-square overflow-hidden border-2 transition-transform hover:scale-105 cursor-pointer ${isSelected
                                 ? 'border-blue-600 ring-2 ring-blue-500/50 scale-105'
                                 : 'border-transparent opacity-80 hover:opacity-100'
-                            }`}
+                              }`}
                           >
                             <img src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
                             {isSelected && (
@@ -958,11 +953,10 @@ export function Header() {
                 <button
                   type="submit"
                   disabled={isSavedToast}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white rounded-lg shadow-sm transition-all cursor-pointer ${
-                    isSavedToast
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white rounded-lg shadow-sm transition-all cursor-pointer ${isSavedToast
                       ? 'bg-emerald-600'
                       : 'bg-blue-600 hover:bg-blue-700'
-                  }`}
+                    }`}
                 >
                   {isSavedToast ? (
                     <>

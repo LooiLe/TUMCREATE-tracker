@@ -196,12 +196,15 @@ export default function CalendarPage() {
 
   // Agenda Timeframe Filtered Events (specifically separating upcoming from past)
   const agendaEvents = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const nowMs = Date.now();
 
     return filteredEvents.filter((evt) => {
       const eventEndDate = new Date(evt.endAt || evt.startAt);
-      const isUpcoming = eventEndDate.getTime() >= startOfToday.getTime();
+      const effectiveEndMs = evt.allDay
+        ? new Date(new Date(evt.endAt || evt.startAt).getFullYear(), new Date(evt.endAt || evt.startAt).getMonth(), new Date(evt.endAt || evt.startAt).getDate(), 23, 59, 59, 999).getTime()
+        : eventEndDate.getTime();
+
+      const isUpcoming = effectiveEndMs >= nowMs;
 
       if (agendaFilter === 'upcoming') {
         return isUpcoming;
@@ -227,8 +230,7 @@ export default function CalendarPage() {
 
   // Agenda Counts for Tabs
   const agendaCounts = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const nowMs = Date.now();
 
     let upcoming = 0;
     let past = 0;
@@ -236,8 +238,12 @@ export default function CalendarPage() {
 
     filteredEvents.forEach((evt) => {
       const eventEndDate = new Date(evt.endAt || evt.startAt);
+      const effectiveEndMs = evt.allDay
+        ? new Date(new Date(evt.endAt || evt.startAt).getFullYear(), new Date(evt.endAt || evt.startAt).getMonth(), new Date(evt.endAt || evt.startAt).getDate(), 23, 59, 59, 999).getTime()
+        : eventEndDate.getTime();
+
       const evtStart = new Date(evt.startAt);
-      if (eventEndDate.getTime() >= startOfToday.getTime()) {
+      if (effectiveEndMs >= nowMs) {
         upcoming++;
       } else {
         past++;
@@ -1013,7 +1019,7 @@ export default function CalendarPage() {
                 const startDate = new Date(evt.startAt);
                 const endDate = new Date(evt.endAt);
 
-                // Timing calculation relative to current today
+                // Timing calculation relative to current time and today
                 const anchorToday = new Date();
                 const startOfAnchor = new Date(anchorToday.getFullYear(), anchorToday.getMonth(), anchorToday.getDate()).getTime();
                 const endOfAnchor = startOfAnchor + 24 * 60 * 60 * 1000 - 1;
@@ -1022,9 +1028,15 @@ export default function CalendarPage() {
 
                 const startMs = startDate.getTime();
                 const endMs = endDate.getTime();
-                const isPast = (endMs || startMs) < startOfAnchor;
-                const isToday = startMs >= startOfAnchor && startMs <= endOfAnchor;
-                const isTomorrow = startMs >= startOfTomorrow && startMs <= endOfTomorrow;
+                const nowMs = Date.now();
+                const effectiveEndMs = evt.allDay
+                  ? new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 23, 59, 59, 999).getTime()
+                  : (endMs || startMs);
+
+                const isPast = effectiveEndMs < nowMs;
+                const isNow = !isPast && startMs <= nowMs && effectiveEndMs >= nowMs;
+                const isToday = !isPast && !isNow && startMs >= startOfAnchor && startMs <= endOfAnchor;
+                const isTomorrow = !isPast && startMs >= startOfTomorrow && startMs <= endOfTomorrow;
 
                 return (
                   <div
@@ -1033,7 +1045,7 @@ export default function CalendarPage() {
                     className={`group bg-white dark:bg-zinc-900 border rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer ${
                       isPast
                         ? 'border-zinc-200/70 dark:border-zinc-800/70 opacity-85 hover:opacity-100 hover:border-zinc-400 dark:hover:border-zinc-600'
-                        : isToday
+                        : (isNow || isToday)
                         ? 'border-blue-300 dark:border-blue-700/80 ring-1 ring-blue-500/20 bg-blue-50/10 hover:border-blue-400 dark:hover:border-blue-500'
                         : 'border-zinc-200 dark:border-zinc-800 hover:border-blue-300 dark:hover:border-blue-600'
                     }`}
@@ -1042,16 +1054,16 @@ export default function CalendarPage() {
                     <div className="flex items-start gap-3.5 flex-1 min-w-0">
                       {/* Date Badge (Uses local date values) */}
                       <div className={`flex flex-col items-center justify-center w-14 h-14 rounded-xl border shrink-0 text-center transition-colors ${
-                        isToday
+                        isNow || isToday
                           ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                           : isPast
                           ? 'bg-zinc-100 dark:bg-zinc-800/60 border-zinc-200 dark:border-zinc-700 text-zinc-500'
                           : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 group-hover:border-blue-400 dark:group-hover:border-blue-500'
                       }`}>
-                        <span className={`text-[10px] font-bold uppercase ${isToday ? 'text-blue-100' : 'text-blue-600 dark:text-blue-400'}`}>
+                        <span className={`text-[10px] font-bold uppercase ${isNow || isToday ? 'text-blue-100' : 'text-blue-600 dark:text-blue-400'}`}>
                           {startDate.toLocaleString('en-US', { month: 'short' })}
                         </span>
-                        <span className={`text-lg font-extrabold leading-none ${isToday ? 'text-white' : 'text-zinc-900 dark:text-white'}`}>
+                        <span className={`text-lg font-extrabold leading-none ${isNow || isToday ? 'text-white' : 'text-zinc-900 dark:text-white'}`}>
                           {startDate.getDate()}
                         </span>
                       </div>
@@ -1060,6 +1072,12 @@ export default function CalendarPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap mb-1">
                           {/* Relative Timing Pill */}
+                          {isNow && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shadow-2xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                              NOW
+                            </span>
+                          )}
                           {isToday && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white shadow-2xs">
                               TODAY
