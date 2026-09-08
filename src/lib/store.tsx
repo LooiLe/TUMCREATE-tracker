@@ -124,6 +124,7 @@ interface StoreContextType {
   updateCalendarEvent: (id: string, partial: Partial<CalendarEvent>) => void;
   deleteCalendarEvent: (id: string) => void;
   deleteRecurringOccurrence: (eventId: string, dateStr: string) => void;
+  deleteRecurringFromDate: (eventId: string, dateStr: string) => void;
 
   questions: Question[];
   createQuestion: (data: {
@@ -1443,6 +1444,36 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     });
   };
 
+  const deleteRecurringFromDate = (eventId: string, dateStr: string) => {
+    // Truncate the recurring series so it ends the day before `dateStr`
+    const target = calendarEvents.find((e) => e.id === eventId);
+    if (!target) return;
+
+    // Compute the day before dateStr as the new end date
+    const occDate = new Date(dateStr);
+    occDate.setDate(occDate.getDate() - 1);
+    const newEndDate = occDate.toISOString().split('T')[0];
+
+    setCalendarEvents((prev) =>
+      prev.map((e) => {
+        if (e.id !== eventId) return e;
+        const updatedRecurrence = {
+          ...(e.recurrence || { frequency: 'daily' as const, interval: 1, endType: 'until_date' as const }),
+          endType: 'until_date' as const,
+          endDate: newEndDate,
+        };
+        apiPatch(`/api/calendar/events/${eventId}`, { recurrence: updatedRecurrence });
+        return { ...e, recurrence: updatedRecurrence, updatedAt: new Date().toISOString() };
+      })
+    );
+    logAudit({
+      action: 'deleted_recurring_from_date',
+      targetType: 'event',
+      targetId: eventId,
+      details: `Deleted recurring occurrences from ${dateStr} onwards`,
+    });
+  };
+
   // Questions
   const createQuestion = (data: {
     title: string;
@@ -1746,6 +1777,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         updateCalendarEvent,
         deleteCalendarEvent,
         deleteRecurringOccurrence,
+        deleteRecurringFromDate,
 
         questions,
         createQuestion,

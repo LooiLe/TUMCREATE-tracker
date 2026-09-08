@@ -73,6 +73,7 @@ export default function CalendarPage() {
     updateCalendarEvent,
     deleteCalendarEvent,
     deleteRecurringOccurrence,
+    deleteRecurringFromDate,
     createCalendarCategory,
     updateCalendarCategory,
   } = useStore();
@@ -526,7 +527,7 @@ export default function CalendarPage() {
     }
   };
 
-  const handleProceedDeleteRecurring = (scope: 'this_event' | 'all_events') => {
+  const handleProceedDeleteRecurring = (scope: 'this_event' | 'all_events' | 'this_and_following') => {
     if (!recurringDeleteTarget) return;
     const target = recurringDeleteTarget;
     const masterId = target.recurringEventId || target.id.split('__occ_')[0];
@@ -540,6 +541,9 @@ export default function CalendarPage() {
     if (scope === 'this_event') {
       deleteRecurringOccurrence(masterId, occDateStr);
       showToast(`Removed occurrence on ${occDateStr}`);
+    } else if (scope === 'this_and_following') {
+      deleteRecurringFromDate(masterId, occDateStr);
+      showToast(`Deleted "${target.title}" from ${occDateStr} onwards`);
     } else {
       deleteCalendarEvent(masterId);
       showToast(`Deleted recurring series "${target.title}"`);
@@ -1668,6 +1672,19 @@ export default function CalendarPage() {
                 </div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                   Only remove this specific date ({new Date(recurringDeleteTarget.startAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleProceedDeleteRecurring('this_and_following')}
+                className="w-full text-left p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 transition-all cursor-pointer group"
+              >
+                <div className="text-xs font-bold text-zinc-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400">
+                  This and following events
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Remove from {new Date(recurringDeleteTarget.startAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} onwards
                 </div>
               </button>
 
