@@ -183,6 +183,19 @@ const STORAGE_KEYS = {
   COMPLETION_HISTORY: 'tumcreate_v8_completion_history',
 };
 
+export function normalizeUserWorkingAreas(u: User): User {
+  if (!u) return u;
+  const workingAreaIds = Array.isArray(u.workingAreaIds) && u.workingAreaIds.length > 0
+    ? u.workingAreaIds
+    : (u.primaryWorkingAreaId ? [u.primaryWorkingAreaId] : ['general']);
+  const primaryWorkingAreaId = u.primaryWorkingAreaId || workingAreaIds[0] || 'general';
+  return {
+    ...u,
+    workingAreaIds,
+    primaryWorkingAreaId,
+  };
+}
+
 export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -198,7 +211,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
               if (!u.id || seen.has(u.id)) return false;
               seen.add(u.id);
               return true;
-            });
+            }).map(normalizeUserWorkingAreas);
           }
         } catch (e) { console.error(e); }
       }
@@ -212,7 +225,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (parsed && parsed.id) return parsed;
+          if (parsed && parsed.id) return normalizeUserWorkingAreas(parsed);
         } catch (e) { console.error(e); }
       }
     }
@@ -409,11 +422,12 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         return true;
       });
       const { reconciled } = reconcileUsersReturnDate(uniqueUsers);
-      setUsers(reconciled);
+      const normalizedUsers = reconciled.map(normalizeUserWorkingAreas);
+      setUsers(normalizedUsers);
       // Reconcile active session with live database
       setCurrentUserState((curr) => {
         if (!curr) return curr;
-        const matching = reconciled.find(
+        const matching = normalizedUsers.find(
           (u: User) => u.id === curr.id || u.email.toLowerCase() === curr.email.toLowerCase()
         );
         if (!matching) {
@@ -422,7 +436,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           }
           return null as any;
         }
-        return { ...curr, ...matching };
+        return normalizeUserWorkingAreas({ ...curr, ...matching });
       });
     }
     if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
@@ -677,25 +691,35 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const addUser = (user: User) => {
+    const normalized = normalizeUserWorkingAreas(user);
     setUsers((prev) => {
-      const exists = prev.some((u) => u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase());
+      const exists = prev.some((u) => u.id === normalized.id || u.email.toLowerCase() === normalized.email.toLowerCase());
       if (exists) {
-        return prev.map((u) => (u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase() ? { ...u, ...user } : u));
+        return prev.map((u) => (u.id === normalized.id || u.email.toLowerCase() === normalized.email.toLowerCase() ? { ...u, ...normalized } : u));
       }
-      return [...prev, user];
+      return [...prev, normalized];
     });
-    apiPost('/api/users', user);
-    logAudit({ action: 'created_user', targetType: 'user', targetId: user.id, details: `Registered ${user.email}` });
+    apiPost('/api/users', normalized);
+    logAudit({ action: 'created_user', targetType: 'user', targetId: normalized.id, details: `Registered ${normalized.email}` });
   };
 
   const updateUser = (userId: string, partial: Partial<User>) => {
+    let syncedPartial = { ...partial };
+    if (syncedPartial.workingAreaIds && syncedPartial.workingAreaIds.length > 0) {
+      if (!syncedPartial.primaryWorkingAreaId) {
+        syncedPartial.primaryWorkingAreaId = syncedPartial.workingAreaIds[0];
+      }
+    } else if (syncedPartial.primaryWorkingAreaId && !syncedPartial.workingAreaIds) {
+      syncedPartial.workingAreaIds = [syncedPartial.primaryWorkingAreaId];
+    }
+
     setUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, ...partial } : u))
+      prev.map((u) => (u.id === userId ? normalizeUserWorkingAreas({ ...u, ...syncedPartial }) : u))
     );
     if (currentUser?.id === userId) {
-      setCurrentUserState((prev) => ({ ...prev, ...partial }));
+      setCurrentUserState((prev) => normalizeUserWorkingAreas({ ...prev, ...syncedPartial }));
     }
-    apiPatch(`/api/users/${userId}`, partial);
+    apiPatch(`/api/users/${userId}`, syncedPartial);
     logAudit({ action: 'updated_user', targetType: 'user', targetId: userId, details: `Updated user profile attributes` });
   };
 

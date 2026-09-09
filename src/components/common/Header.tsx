@@ -87,13 +87,28 @@ export function Header() {
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('intern');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
-  const [editWorkingAreaId, setEditWorkingAreaId] = useState('');
+  const [editWorkingAreaIds, setEditWorkingAreaIds] = useState<string[]>(['general']);
+  const [workingAreaError, setWorkingAreaError] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isSavedToast, setIsSavedToast] = useState(false);
   const [isOnboarding, setIsOnboarding] = useState(false);
+
+  const toggleEditWorkingArea = (id: string) => {
+    if (editWorkingAreaIds.includes(id)) {
+      if (editWorkingAreaIds.length <= 1) {
+        setWorkingAreaError('Minimally one working area or leadership role must be assigned.');
+        return;
+      }
+      setEditWorkingAreaIds(editWorkingAreaIds.filter(a => a !== id));
+      setWorkingAreaError(null);
+    } else {
+      setEditWorkingAreaIds([...editWorkingAreaIds, id]);
+      setWorkingAreaError(null);
+    }
+  };
 
   const openProfileModal = () => {
     if (!currentUser) return;
@@ -102,7 +117,11 @@ export function Header() {
     setEditEmail(currentUser.email || '');
     setEditRole(currentUser.role || 'intern');
     setEditAvatarUrl(currentUser.avatarUrl || '');
-    setEditWorkingAreaId(currentUser.primaryWorkingAreaId || '');
+    const userAreas = currentUser.workingAreaIds && currentUser.workingAreaIds.length > 0
+      ? currentUser.workingAreaIds
+      : (currentUser.primaryWorkingAreaId ? [currentUser.primaryWorkingAreaId] : ['general']);
+    setEditWorkingAreaIds(userAreas);
+    setWorkingAreaError(null);
     setNewPassword('');
     setConfirmPassword('');
     setShowNewPassword(false);
@@ -144,13 +163,19 @@ export function Header() {
       }
     }
 
+    if (editWorkingAreaIds.length === 0) {
+      setWorkingAreaError('Minimally one working area or leadership role must be assigned.');
+      return;
+    }
+
     const updates: Partial<User> = {
       name: editName.trim() || currentUser.name,
       title: editTitle.trim() || undefined,
       email: editEmail.trim() || currentUser.email,
       role: editRole,
       avatarUrl: editAvatarUrl.trim() || undefined,
-      primaryWorkingAreaId: editWorkingAreaId || undefined,
+      primaryWorkingAreaId: editWorkingAreaIds[0] || 'general',
+      workingAreaIds: editWorkingAreaIds,
       ...(newPassword.trim() ? { password: newPassword.trim() } : {}),
     };
 
@@ -177,7 +202,11 @@ export function Header() {
       setEditEmail(currentUser.email || '');
       setEditRole(currentUser.role || 'intern');
       setEditAvatarUrl(currentUser.avatarUrl || '');
-      setEditWorkingAreaId(currentUser.primaryWorkingAreaId || '');
+      const userAreas = currentUser.workingAreaIds && currentUser.workingAreaIds.length > 0
+        ? currentUser.workingAreaIds
+        : (currentUser.primaryWorkingAreaId ? [currentUser.primaryWorkingAreaId] : ['general']);
+      setEditWorkingAreaIds(userAreas);
+      setWorkingAreaError(null);
       setIsOnboarding(true);
       setShowPersonaMenu(false);
       setShowProfileModal(true);
@@ -838,26 +867,89 @@ export function Header() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      <span className="flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                        <span>Assigned Working Area / Research Track</span>
-                      </span>
-                    </label>
-                    <select
-                      value={editWorkingAreaId}
-                      onChange={(e) => setEditWorkingAreaId(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="">-- Cross-Track / General Leadership --</option>
-                      {workingAreas.map((w, idx) => (
-                        <option key={w.id} value={w.id}>
-                          Track {idx + 1}: {w.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        <span className="flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          <span>Assigned Working Area / Research Track <span className="text-rose-500">*</span></span>
+                        </span>
+                      </label>
+                      <span className="text-[10px] text-zinc-400 font-medium">Minimally 1 required</span>
+                    </div>
+
+                    {workingAreaError && (
+                      <div className="mb-2 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-[11px] text-rose-600 dark:text-rose-400">
+                        {workingAreaError}
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto p-1.5 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                      {/* General Leadership Option */}
+                      <div
+                        onClick={() => toggleEditWorkingArea('general')}
+                        className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
+                          editWorkingAreaIds.includes('general')
+                            ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200 font-semibold'
+                            : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editWorkingAreaIds.includes('general')}
+                          onChange={() => {}}
+                          className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 pointer-events-none"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300">
+                              Leadership
+                            </span>
+                            <span className="truncate">Cross-Track / General Leadership</span>
+                          </div>
+                          <p className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            PI, Project Management, and cross-cutting research initiatives.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Research Tracks */}
+                      {workingAreas.map((w, idx) => {
+                        const isChecked = editWorkingAreaIds.includes(w.id);
+                        return (
+                          <div
+                            key={w.id}
+                            onClick={() => toggleEditWorkingArea(w.id)}
+                            className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
+                              isChecked
+                                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-semibold'
+                                : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {}}
+                              className="mt-0.5 rounded text-blue-600 focus:ring-blue-500 pointer-events-none"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300">
+                                  Track {idx + 1}
+                                </span>
+                                <span className="truncate">{w.name}</span>
+                              </div>
+                              {w.description && (
+                                <p className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-1">
+                                  {w.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                     <p className="text-[10px] text-zinc-400 mt-1">
-                      Groups your profile under your primary research track for KPI milestones and deliverable filtering.
+                      Assigns your profile under research tracks for KPI milestones and deliverable filtering. Multiple areas can be selected.
                     </p>
                   </div>
 

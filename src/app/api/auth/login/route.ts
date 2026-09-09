@@ -113,6 +113,7 @@ export async function POST(request: NextRequest) {
       avatarUrl: dbUser.avatarUrl ?? dbUser.avatar_url ?? undefined,
       title: dbUser.title ?? undefined,
       primaryWorkingAreaId: dbUser.primaryWorkingAreaId ?? dbUser.primary_working_area_id ?? undefined,
+      workingAreaIds: dbUser.workingAreaIds ?? (dbUser.working_area_ids || (dbUser.primaryWorkingAreaId ? [dbUser.primaryWorkingAreaId] : ['general'])),
       isResigned: dbUser.isResigned ?? dbUser.is_resigned ?? false,
       resignedDate: dbUser.resignedDate ?? dbUser.resigned_date ?? undefined,
       resignationReason: dbUser.resignationReason ?? dbUser.resignation_reason ?? undefined,

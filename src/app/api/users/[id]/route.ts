@@ -83,6 +83,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       title,
       avatarUrl,
       primaryWorkingAreaId,
+      workingAreaIds,
       isResigned,
       resignedDate,
       resignationReason,
@@ -111,7 +112,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (returnDate !== undefined) data.returnDate = returnDate;
     if (title !== undefined) data.title = title ? title.trim() : null;
     if (avatarUrl !== undefined) data.avatarUrl = avatarUrl || null;
-    if (primaryWorkingAreaId !== undefined) data.primaryWorkingAreaId = primaryWorkingAreaId || null;
+    if (workingAreaIds !== undefined) {
+      data.workingAreaIds = Array.isArray(workingAreaIds) ? workingAreaIds : [workingAreaIds];
+      if (primaryWorkingAreaId === undefined && data.workingAreaIds.length > 0) {
+        data.primaryWorkingAreaId = data.workingAreaIds[0];
+      }
+    }
+    if (primaryWorkingAreaId !== undefined) {
+      data.primaryWorkingAreaId = primaryWorkingAreaId || null;
+      if (workingAreaIds === undefined && primaryWorkingAreaId) {
+        data.workingAreaIds = [primaryWorkingAreaId];
+      }
+    }
     if (isResigned !== undefined) data.isResigned = !!isResigned;
     if (resignedDate !== undefined) data.resignedDate = resignedDate || null;
     if (resignationReason !== undefined) data.resignationReason = resignationReason || null;
@@ -202,6 +214,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       avatarUrl: updated.avatarUrl ?? updated.avatar_url ?? undefined,
       title: updated.title ?? undefined,
       primaryWorkingAreaId: updated.primaryWorkingAreaId ?? updated.primary_working_area_id ?? undefined,
+      workingAreaIds: updated.workingAreaIds ?? (updated.working_area_ids || (updated.primaryWorkingAreaId ? [updated.primaryWorkingAreaId] : ['general'])),
       isResigned: !!(updated.isResigned ?? updated.is_resigned),
       resignedDate: updated.resignedDate ?? updated.resigned_date ?? undefined,
       resignationReason: updated.resignationReason ?? updated.resignation_reason ?? undefined,

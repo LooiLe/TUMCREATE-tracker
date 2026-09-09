@@ -84,6 +84,7 @@ model User {
   title              String?
   accountStatus      String             @default("active") @map("account_status")
   primaryWorkingAreaId String?          @map("primary_working_area_id")
+  workingAreaIds     String[]           @default([]) @map("working_area_ids")
   isResigned         Boolean            @default(false) @map("is_resigned")
   resignedDate       String?            @map("resigned_date")
   resignationReason  String?            @map("resignation_reason")

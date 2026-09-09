@@ -457,7 +457,7 @@ export default function KPIsPage() {
                     )
                   : allLinkedKpis;
                 const correspondingKpi = kpis.find((k) => k.id === wa.id) || (waIdx !== -1 ? kpis[waIdx] : null);
-                const owner = users.find((u) => u.id === correspondingKpi?.ownerId) || users.find((u) => u.primaryWorkingAreaId === wa.id);
+                const owner = users.find((u) => u.id === correspondingKpi?.ownerId) || users.find((u) => (u.workingAreaIds ? u.workingAreaIds.includes(wa.id) : u.primaryWorkingAreaId === wa.id));
 
                 return (
                   <div
@@ -501,7 +501,7 @@ export default function KPIsPage() {
 
                         {/* Collaborating Team */}
                         {(() => {
-                          const trackMembers = users.filter((u) => !u.isResigned && u.primaryWorkingAreaId === wa.id);
+                          const trackMembers = users.filter((u) => !u.isResigned && (u.workingAreaIds ? u.workingAreaIds.includes(wa.id) : u.primaryWorkingAreaId === wa.id));
                           
                           if (trackMembers.length === 0) return null;
 

@@ -56,7 +56,21 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
   const [location, setLocation] = useState('CREATE Tower, Level 10');
   const [bio, setBio] = useState('');
   const [skillsInput, setSkillsInput] = useState('');
-  const [primaryWorkingAreaId, setPrimaryWorkingAreaId] = useState('');
+  const [workingAreaIds, setWorkingAreaIds] = useState<string[]>(['general']);
+
+  const toggleWorkingArea = (id: string) => {
+    if (workingAreaIds.includes(id)) {
+      if (workingAreaIds.length <= 1) {
+        setErrorMsg('At least one assigned working area or leadership role is required.');
+        return;
+      }
+      setWorkingAreaIds(workingAreaIds.filter(a => a !== id));
+      setErrorMsg(null);
+    } else {
+      setWorkingAreaIds([...workingAreaIds, id]);
+      setErrorMsg(null);
+    }
+  };
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -284,6 +298,11 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       .map(s => s.trim())
       .filter(s => s.length > 0);
 
+    if (workingAreaIds.length === 0) {
+      setErrorMsg('Please select at least one assigned working area or leadership role.');
+      return;
+    }
+
     const newUser: User = {
       id: `user-${Date.now().toString().slice(-4)}`,
       name: name.trim(),
@@ -295,7 +314,8 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
       location: location.trim(),
       bio: bio.trim() || 'TUMCREATE Researcher contributing to interdisciplinary research initiatives.',
       skills: skills.length > 0 ? skills : ['Interdisciplinary Research', 'TUMCREATE Initiatives'],
-      primaryWorkingAreaId: primaryWorkingAreaId || undefined,
+      primaryWorkingAreaId: workingAreaIds[0] || 'general',
+      workingAreaIds: workingAreaIds,
       avatarUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`
     };
 
@@ -748,21 +768,78 @@ export function SSOModal({ isOpen, onClose }: SSOModalProps) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Assigned Working Area / Research Track
-                    </label>
-                    <select
-                      value={primaryWorkingAreaId}
-                      onChange={(e) => setPrimaryWorkingAreaId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                    >
-                      <option value="">-- Cross-Track / General Leadership --</option>
-                      {workingAreas.map((w, idx) => (
-                        <option key={w.id} value={w.id}>
-                          Track {idx + 1}: {w.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                        Assigned Working Area / Research Track <span className="text-rose-500">*</span>
+                      </label>
+                      <span className="text-[10px] text-zinc-400 font-medium">Minimally 1 required</span>
+                    </div>
+
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto p-1.5 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                      {/* General Leadership Option */}
+                      <div
+                        onClick={() => toggleWorkingArea('general')}
+                        className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
+                          workingAreaIds.includes('general')
+                            ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200 font-semibold'
+                            : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={workingAreaIds.includes('general')}
+                          onChange={() => {}}
+                          className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 pointer-events-none"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300">
+                              Leadership
+                            </span>
+                            <span className="truncate">Cross-Track / General Leadership</span>
+                          </div>
+                          <p className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            PI, Project Management, and cross-cutting research initiatives.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Research Tracks */}
+                      {workingAreas.map((w, idx) => {
+                        const isChecked = workingAreaIds.includes(w.id);
+                        return (
+                          <div
+                            key={w.id}
+                            onClick={() => toggleWorkingArea(w.id)}
+                            className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
+                              isChecked
+                                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-semibold'
+                                : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {}}
+                              className="mt-0.5 rounded text-blue-600 focus:ring-blue-500 pointer-events-none"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300">
+                                  Track {idx + 1}
+                                </span>
+                                <span className="truncate">{w.name}</span>
+                              </div>
+                              {w.description && (
+                                <p className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-1">
+                                  {w.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <div>

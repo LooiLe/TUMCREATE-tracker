@@ -55,11 +55,14 @@ export interface User {
   password?: string;
   createdAt?: string;
   primaryWorkingAreaId?: string;
+  workingAreaIds?: string[]; // Multiple working areas (or General Leadership); minimally 1
   isResigned?: boolean;
   resignedDate?: string; // YYYY-MM-DD
   resignationReason?: string;
   contributionsSummary?: string;
 }
+
+export const GENERAL_LEADERSHIP_ID = 'general';
 
 export interface WorkingArea {
   id: string;

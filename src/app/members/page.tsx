@@ -71,8 +71,23 @@ export default function MembersPage() {
   const [profileRoleDraft, setProfileRoleDraft] = useState<any>('research_fellow');
   const [profileTitleDraft, setProfileTitleDraft] = useState('');
   const [profileEmailDraft, setProfileEmailDraft] = useState('');
-  const [profileAreaDraft, setProfileAreaDraft] = useState('');
+  const [profileAreaIdsDraft, setProfileAreaIdsDraft] = useState<string[]>(['general']);
+  const [profileAreaError, setProfileAreaError] = useState<string | null>(null);
   const [profileAvatarDraft, setProfileAvatarDraft] = useState('');
+
+  const toggleProfileAreaDraft = (id: string) => {
+    if (profileAreaIdsDraft.includes(id)) {
+      if (profileAreaIdsDraft.length <= 1) {
+        setProfileAreaError('Minimally one working area or leadership role must be assigned.');
+        return;
+      }
+      setProfileAreaIdsDraft(profileAreaIdsDraft.filter((a) => a !== id));
+      setProfileAreaError(null);
+    } else {
+      setProfileAreaIdsDraft([...profileAreaIdsDraft, id]);
+      setProfileAreaError(null);
+    }
+  };
 
   // Record Resignation Modal
   const [isResignModalOpen, setIsResignModalOpen] = useState(false);
@@ -110,9 +125,15 @@ export default function MembersPage() {
       if (selectedRoleFilter !== 'all' && u.role !== selectedRoleFilter) return false;
       if (selectedAreaFilter !== 'all') {
         if (selectedAreaFilter === 'unassigned') {
-          if (u.primaryWorkingAreaId) return false;
-        } else if (u.primaryWorkingAreaId !== selectedAreaFilter) {
-          return false;
+          const isGeneral = u.workingAreaIds
+            ? u.workingAreaIds.includes('general')
+            : !u.primaryWorkingAreaId;
+          if (!isGeneral) return false;
+        } else {
+          const hasTrack = u.workingAreaIds
+            ? u.workingAreaIds.includes(selectedAreaFilter)
+            : u.primaryWorkingAreaId === selectedAreaFilter;
+          if (!hasTrack) return false;
         }
       }
       if (searchQuery.trim()) {
@@ -122,7 +143,13 @@ export default function MembersPage() {
         const roleMatch = ROLE_LABELS[u.role].toLowerCase().includes(q);
         const noteMatch = u.availabilityNote?.toLowerCase().includes(q);
         const titleMatch = u.title?.toLowerCase().includes(q);
-        const areaMatch = workingAreas.find((w) => w.id === u.primaryWorkingAreaId)?.name.toLowerCase().includes(q);
+        const areaMatch = workingAreas.some((w) =>
+          (u.workingAreaIds ? u.workingAreaIds.includes(w.id) : u.primaryWorkingAreaId === w.id) &&
+          w.name.toLowerCase().includes(q)
+        ) || (
+          (u.workingAreaIds ? u.workingAreaIds.includes('general') : !u.primaryWorkingAreaId) &&
+          'general leadership cross-track'.includes(q)
+        );
         if (!nameMatch && !emailMatch && !roleMatch && !noteMatch && !titleMatch && !areaMatch) return false;
       }
       return true;
@@ -179,7 +206,11 @@ export default function MembersPage() {
     setProfileRoleDraft(member.role || 'research_fellow');
     setProfileTitleDraft(member.title || '');
     setProfileEmailDraft(member.email || '');
-    setProfileAreaDraft(member.primaryWorkingAreaId || '');
+    const userAreas = member.workingAreaIds && member.workingAreaIds.length > 0
+      ? member.workingAreaIds
+      : (member.primaryWorkingAreaId ? [member.primaryWorkingAreaId] : ['general']);
+    setProfileAreaIdsDraft(userAreas);
+    setProfileAreaError(null);
     setProfileAvatarDraft(member.avatarUrl || '');
     setIsEditProfileModalOpen(true);
   };
@@ -187,12 +218,17 @@ export default function MembersPage() {
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileTargetMember) return;
+    if (profileAreaIdsDraft.length === 0) {
+      setProfileAreaError('Minimally one working area or leadership role must be assigned.');
+      return;
+    }
     updateUser(profileTargetMember.id, {
       name: profileNameDraft.trim() || profileTargetMember.name,
       role: profileRoleDraft,
       title: profileTitleDraft.trim() || undefined,
       email: profileEmailDraft.trim() || profileTargetMember.email,
-      primaryWorkingAreaId: profileAreaDraft || undefined,
+      primaryWorkingAreaId: profileAreaIdsDraft[0] || 'general',
+      workingAreaIds: profileAreaIdsDraft,
       avatarUrl: profileAvatarDraft.trim() || undefined,
     });
     setIsEditProfileModalOpen(false);
@@ -545,29 +581,39 @@ export default function MembersPage() {
                     </div>
                   </div>
 
-                  {/* Working Area Badge (Click to open profile) */}
-                  <div className="mt-2.5">
-                    {memberArea ? (
+                  {/* Working Area Badges (Click to open profile) */}
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 items-center">
+                    {/* If assigned to general leadership */}
+                    {(member.workingAreaIds ? member.workingAreaIds.includes('general') : !member.primaryWorkingAreaId) && (
                       <button
                         type="button"
                         onClick={() => openEditProfileModalFor(member)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded-md truncate max-w-full text-left transition-colors cursor-pointer"
-                        title={`Assigned to Track ${areaIdx + 1}: ${memberArea.name}. Click to change research track under Profile.`}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 px-2 py-0.5 rounded-md text-left transition-colors cursor-pointer"
+                        title="Assigned to Cross-Track / General Leadership. Click to edit research tracks."
                       >
-                        <Layers className="w-3 h-3 text-blue-500 shrink-0" />
-                        <span className="truncate">Track {areaIdx + 1}: {memberArea.name.split(' ')[0]} {memberArea.name.split(' ')[1] || ''}...</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openEditProfileModalFor(member)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 px-2 py-0.5 rounded-md text-left transition-colors cursor-pointer"
-                        title="Cross-track / general. Click to assign a research track under Profile."
-                      >
-                        <Layers className="w-3 h-3 text-zinc-400 shrink-0" />
-                        <span>Cross-Track / General</span>
+                        <Layers className="w-2.5 h-2.5 text-purple-500 shrink-0" />
+                        <span>Leadership</span>
                       </button>
                     )}
+
+                    {/* Specific Research Tracks */}
+                    {workingAreas
+                      .filter((w) => member.workingAreaIds ? member.workingAreaIds.includes(w.id) : member.primaryWorkingAreaId === w.id)
+                      .map((area) => {
+                        const areaIdx = workingAreas.findIndex((w) => w.id === area.id);
+                        return (
+                          <button
+                            key={area.id}
+                            type="button"
+                            onClick={() => openEditProfileModalFor(member)}
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded-md truncate max-w-full text-left transition-colors cursor-pointer"
+                            title={`Assigned to Track ${areaIdx + 1}: ${area.name}. Click to change research tracks under Profile.`}
+                          >
+                            <Layers className="w-2.5 h-2.5 text-blue-500 shrink-0" />
+                            <span className="truncate">Track {areaIdx + 1}</span>
+                          </button>
+                        );
+                      })}
                   </div>
 
                   {/* Status Banner */}
@@ -659,7 +705,9 @@ export default function MembersPage() {
           return (
             <div className="space-y-6 mb-12">
               {workingAreas.map((area, idx) => {
-                const areaMembers = filteredActiveMembers.filter((m) => m.primaryWorkingAreaId === area.id);
+                const areaMembers = filteredActiveMembers.filter((m) =>
+                  m.workingAreaIds ? m.workingAreaIds.includes(area.id) : m.primaryWorkingAreaId === area.id
+                );
                 const kpiForArea = kpis[idx];
 
                 // If filtering by a specific area and this isn't it, skip
@@ -728,7 +776,9 @@ export default function MembersPage() {
                 if (selectedAreaFilter !== 'all' && selectedAreaFilter !== 'unassigned') {
                   return null;
                 }
-                const unassignedMembers = filteredActiveMembers.filter((m) => !m.primaryWorkingAreaId);
+                const unassignedMembers = filteredActiveMembers.filter((m) =>
+                  m.workingAreaIds ? m.workingAreaIds.includes('general') : !m.primaryWorkingAreaId
+                );
                 if (unassignedMembers.length === 0) return null;
 
                 return (
@@ -1236,26 +1286,89 @@ export default function MembersPage() {
 
                 {/* Assigned Working Area / Research Track Field Under Profile */}
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    <span className="flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>Assigned Working Area / Research Track</span>
-                    </span>
-                  </label>
-                  <select
-                    value={profileAreaDraft}
-                    onChange={(e) => setProfileAreaDraft(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">-- Cross-Track / General Leadership --</option>
-                    {workingAreas.map((w, idx) => (
-                      <option key={w.id} value={w.id}>
-                        Track {idx + 1}: {w.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      <span className="flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span>Assigned Working Area / Research Track <span className="text-rose-500">*</span></span>
+                      </span>
+                    </label>
+                    <span className="text-[10px] text-zinc-400 font-medium">Minimally 1 required</span>
+                  </div>
+
+                  {profileAreaError && (
+                    <div className="mb-2 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-[11px] text-rose-600 dark:text-rose-400">
+                      {profileAreaError}
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto p-1.5 bg-zinc-50 dark:bg-zinc-800/80 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                    {/* General Leadership Option */}
+                    <div
+                      onClick={() => toggleProfileAreaDraft('general')}
+                      className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
+                        profileAreaIdsDraft.includes('general')
+                          ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200 font-semibold'
+                          : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={profileAreaIdsDraft.includes('general')}
+                        onChange={() => {}}
+                        className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 pointer-events-none"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300">
+                            Leadership
+                          </span>
+                          <span className="truncate">Cross-Track / General Leadership</span>
+                        </div>
+                        <p className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          PI, Project Management, and cross-cutting research initiatives.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Research Tracks */}
+                    {workingAreas.map((w, idx) => {
+                      const isChecked = profileAreaIdsDraft.includes(w.id);
+                      return (
+                        <div
+                          key={w.id}
+                          onClick={() => toggleProfileAreaDraft(w.id)}
+                          className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
+                            isChecked
+                              ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-semibold'
+                              : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {}}
+                            className="mt-0.5 rounded text-blue-600 focus:ring-blue-500 pointer-events-none"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold uppercase tracking-wider bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300">
+                                Track {idx + 1}
+                              </span>
+                              <span className="truncate">{w.name}</span>
+                            </div>
+                            {w.description && (
+                              <p className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-1">
+                                {w.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                   <p className="text-[10px] text-zinc-400 mt-1">
-                    Groups this member under their corresponding research track and KPI dashboard.
+                    Groups this member under their research tracks and KPI dashboard. Multiple tracks can be assigned.
                   </p>
                 </div>
 

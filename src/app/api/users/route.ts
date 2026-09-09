@@ -58,6 +58,7 @@ export async function GET(request: NextRequest) {
         returnDate: r.return_date,
         avatarUrl: r.avatar_url,
         primaryWorkingAreaId: r.primary_working_area_id,
+        workingAreaIds: r.working_area_ids || (r.primary_working_area_id ? [r.primary_working_area_id] : ['general']),
         isResigned: r.is_resigned,
         resignedDate: r.resigned_date,
         resignationReason: r.resignation_reason,
@@ -79,6 +80,8 @@ export async function GET(request: NextRequest) {
         returnDate: isExpired ? undefined : (u.returnDate ?? u.return_date ?? undefined),
         avatarUrl: u.avatarUrl ?? u.avatar_url ?? undefined,
         title: u.title ?? undefined,
+        primaryWorkingAreaId: u.primaryWorkingAreaId ?? u.primary_working_area_id ?? undefined,
+        workingAreaIds: u.workingAreaIds ?? (u.working_area_ids || (u.primaryWorkingAreaId ? [u.primaryWorkingAreaId] : ['general'])),
       };
     });
 
@@ -104,6 +107,8 @@ export async function POST(request: NextRequest) {
       returnDate,
       title,
       avatarUrl,
+      primaryWorkingAreaId,
+      workingAreaIds,
     } = body;
 
     if (!name || !email) {
@@ -118,6 +123,10 @@ export async function POST(request: NextRequest) {
     const userRole = role || 'research_fellow';
     const userTitle = title ? title.trim() : (userRole === 'intern' ? 'Research Intern' : 'Research Associate');
     const userId = id || `user_${Date.now()}`;
+    const finalWorkingAreaIds = Array.isArray(workingAreaIds) && workingAreaIds.length > 0
+      ? workingAreaIds
+      : (primaryWorkingAreaId ? [primaryWorkingAreaId] : ['general']);
+    const finalPrimaryWorkingAreaId = primaryWorkingAreaId || finalWorkingAreaIds[0] || null;
 
     let passwordHash: string | null = null;
     if (password && typeof password === 'string' && password.trim()) {
@@ -138,6 +147,8 @@ export async function POST(request: NextRequest) {
           returnDate: returnDate !== undefined ? returnDate : undefined,
           title: userTitle || undefined,
           avatarUrl: avatarUrl || undefined,
+          primaryWorkingAreaId: finalPrimaryWorkingAreaId || undefined,
+          workingAreaIds: finalWorkingAreaIds,
         },
         create: {
           id: userId,
@@ -151,6 +162,8 @@ export async function POST(request: NextRequest) {
           returnDate: returnDate || null,
           title: userTitle || null,
           avatarUrl: avatarUrl || null,
+          primaryWorkingAreaId: finalPrimaryWorkingAreaId,
+          workingAreaIds: finalWorkingAreaIds,
         },
       });
     } catch (upsertErr) {
@@ -219,6 +232,8 @@ export async function POST(request: NextRequest) {
       returnDate: user.returnDate ?? user.return_date ?? undefined,
       avatarUrl: user.avatarUrl ?? user.avatar_url ?? undefined,
       title: user.title ?? undefined,
+      primaryWorkingAreaId: user.primaryWorkingAreaId ?? user.primary_working_area_id ?? undefined,
+      workingAreaIds: user.workingAreaIds ?? (user.working_area_ids || (user.primaryWorkingAreaId ? [user.primaryWorkingAreaId] : ['general'])),
     };
 
     return NextResponse.json({ success: true, data: formatted }, { status: 201 });
