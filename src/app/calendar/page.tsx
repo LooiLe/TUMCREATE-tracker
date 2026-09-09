@@ -78,8 +78,8 @@ export default function CalendarPage() {
     updateCalendarCategory,
   } = useStore();
 
-  // View mode: Agenda, Month, or Week
-  const [viewMode, setViewMode] = useState<'month' | 'week' | 'agenda'>('agenda');
+  // View mode: Month, Week, or Agenda
+  const [viewMode, setViewMode] = useState<'month' | 'week' | 'agenda'>('month');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
   const [selectedParticipantFilter, setSelectedParticipantFilter] = useState<string>('all');
   // Agenda view timeframe filter: 'upcoming' | 'month' | 'past' | 'all'
@@ -801,15 +801,15 @@ export default function CalendarPage() {
           {/* Left: View Mode Toggle */}
           <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg text-xs w-full md:w-auto">
             <button
-              onClick={() => setViewMode('agenda')}
+              onClick={() => setViewMode('month')}
               className={`flex-1 md:flex-initial px-3 py-1.5 rounded-md font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                viewMode === 'agenda'
+                viewMode === 'month'
                   ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
               }`}
             >
-              <List className="w-3.5 h-3.5" />
-              <span>Agenda</span>
+              <Grid className="w-3.5 h-3.5" />
+              <span>Month</span>
             </button>
             <button
               onClick={() => setViewMode('week')}
@@ -823,15 +823,15 @@ export default function CalendarPage() {
               <span>Week</span>
             </button>
             <button
-              onClick={() => setViewMode('month')}
+              onClick={() => setViewMode('agenda')}
               className={`flex-1 md:flex-initial px-3 py-1.5 rounded-md font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                viewMode === 'month'
+                viewMode === 'agenda'
                   ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
               }`}
             >
-              <Grid className="w-3.5 h-3.5" />
-              <span>Month</span>
+              <List className="w-3.5 h-3.5" />
+              <span>Agenda</span>
             </button>
           </div>
 
