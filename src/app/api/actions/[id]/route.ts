@@ -18,6 +18,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       notes,
       ownerId,
       workingAreaId,
+      category,
+      subCategory,
       priority,
       status,
       dueDate,
@@ -30,7 +32,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (title !== undefined) data.title = title.trim();
     if (notes !== undefined) data.notes = notes ? notes.trim() : null;
     if (ownerId !== undefined) data.ownerId = ownerId;
-    if (workingAreaId !== undefined) data.workingAreaId = workingAreaId;
+    if (category !== undefined) data.category = category;
+    if (subCategory !== undefined) data.subCategory = subCategory ? subCategory.trim() : null;
+    if (workingAreaId !== undefined) data.workingAreaId = workingAreaId || null;
     if (priority !== undefined) data.priority = priority as ActionPriority;
     if (dueDate !== undefined) data.dueDate = dueDate || null;
 
@@ -66,8 +70,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       notes: updated.notes || undefined,
       ownerId: updated.ownerId,
       owner: updated.owner,
-      workingAreaId: updated.workingAreaId,
-      workingArea: updated.workingArea,
+      category: updated.category || 'research',
+      subCategory: updated.subCategory || undefined,
+      workingAreaId: updated.workingAreaId || undefined,
+      workingArea: updated.workingArea || undefined,
       priority: updated.priority,
       status: updated.status,
       dueDate: updated.dueDate || undefined,

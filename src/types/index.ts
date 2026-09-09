@@ -117,12 +117,38 @@ export const ACTION_STATUS_CONFIG: Record<ActionStatus, { label: string; badgeCl
   },
 };
 
+export type ActionCategory = 'research' | 'non_research';
+export type NonResearchSubCategory = 'General' | 'Activity' | 'Collaboration';
+
+export const NON_RESEARCH_SUBCATEGORY_CONFIG: Record<
+  NonResearchSubCategory,
+  { label: string; badgeClass: string; color: string }
+> = {
+  General: {
+    label: 'General',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    color: '#64748B',
+  },
+  Activity: {
+    label: 'Activity',
+    badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+    color: '#F59E0B',
+  },
+  Collaboration: {
+    label: 'Collaboration',
+    badgeClass: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
+    color: '#8B5CF6',
+  },
+};
+
 export interface ActionItem {
   id: string;
   title: string;
   notes?: string;
   ownerId: string;
-  workingAreaId: string;
+  category?: ActionCategory;
+  subCategory?: NonResearchSubCategory;
+  workingAreaId?: string;
   priority: ActionPriority;
   status: ActionStatus;
   dueDate?: string; // YYYY-MM-DD
@@ -364,6 +390,8 @@ export interface TimelineRecord {
   actorId?: string; // owner or actor
   participantIds?: string[]; // participants for events or multi-user records
   workingAreaId?: string;
+  category?: ActionCategory;
+  subCategory?: NonResearchSubCategory;
   details?: string;
   comment?: string;
   output?: string;

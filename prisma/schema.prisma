@@ -130,7 +130,9 @@ model ActionItem {
   title         String
   notes         String?
   ownerId       String         @map("owner_id")
-  workingAreaId String         @map("working_area_id")
+  category      String         @default("research")
+  subCategory   String?        @map("sub_category")
+  workingAreaId String?        @map("working_area_id")
   priority      ActionPriority @default(medium)
   status        ActionStatus   @default(todo)
   dueDate       String?        @map("due_date")
@@ -145,7 +147,7 @@ model ActionItem {
   // Relationships
   owner         User           @relation("ActionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   creator       User           @relation("ActionCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  workingArea   WorkingArea    @relation(fields: [workingAreaId], references: [id], onDelete: Restrict)
+  workingArea   WorkingArea?   @relation(fields: [workingAreaId], references: [id], onDelete: SetNull)
   questions     Question[]
 
   @@map("actions")

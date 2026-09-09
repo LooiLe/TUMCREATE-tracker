@@ -12,12 +12,14 @@ export async function GET(request: NextRequest) {
     const workingAreaId = searchParams.get('workingAreaId');
     const status = searchParams.get('status') as ActionStatus | null;
     const priority = searchParams.get('priority') as ActionPriority | null;
+    const category = searchParams.get('category');
 
     const where: any = {};
     if (ownerId) where.ownerId = ownerId;
     if (workingAreaId) where.workingAreaId = workingAreaId;
     if (status) where.status = status;
     if (priority) where.priority = priority;
+    if (category) where.category = category;
 
     const actions = await prisma.actionItem.findMany({
       where,
@@ -34,8 +36,10 @@ export async function GET(request: NextRequest) {
       notes: a.notes || undefined,
       ownerId: a.ownerId,
       owner: a.owner,
-      workingAreaId: a.workingAreaId,
-      workingArea: a.workingArea,
+      category: a.category || 'research',
+      subCategory: a.subCategory || undefined,
+      workingAreaId: a.workingAreaId || undefined,
+      workingArea: a.workingArea || undefined,
       priority: a.priority,
       status: a.status,
       dueDate: a.dueDate || undefined,
@@ -55,11 +59,13 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, title, notes, ownerId, workingAreaId, priority, status, dueDate, createdBy } = body;
+    const { id, title, notes, ownerId, workingAreaId, category, subCategory, priority, status, dueDate, createdBy } = body;
 
-    if (!title || !ownerId || !workingAreaId || !createdBy) {
+    const isNonResearch = category === 'non_research';
+
+    if (!title || !ownerId || !createdBy || (!isNonResearch && !workingAreaId)) {
       return NextResponse.json(
-        { success: false, error: 'Missing required fields: title, ownerId, workingAreaId, createdBy' },
+        { success: false, error: isNonResearch ? 'Missing required fields: title, ownerId, createdBy' : 'Missing required fields: title, ownerId, workingAreaId, createdBy' },
         { status: 400 }
       );
     }
@@ -70,7 +76,9 @@ export async function POST(request: NextRequest) {
         title: title.trim(),
         notes: notes ? notes.trim() : null,
         ownerId,
-        workingAreaId,
+        category: category || 'research',
+        subCategory: subCategory ? subCategory.trim() : null,
+        workingAreaId: isNonResearch ? null : (workingAreaId || null),
         priority: (priority as ActionPriority) || 'medium',
         status: (status as ActionStatus) || 'todo',
         dueDate: dueDate || null,
@@ -83,7 +91,9 @@ export async function POST(request: NextRequest) {
       title: action.title,
       notes: action.notes || undefined,
       ownerId: action.ownerId,
-      workingAreaId: action.workingAreaId,
+      category: action.category || 'research',
+      subCategory: action.subCategory || undefined,
+      workingAreaId: action.workingAreaId || undefined,
       priority: action.priority,
       status: action.status,
       dueDate: action.dueDate || undefined,

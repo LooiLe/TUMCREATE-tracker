@@ -7,6 +7,8 @@ import {
   ActionItem,
   ActionPriority,
   ActionStatus,
+  ActionCategory,
+  NonResearchSubCategory,
   KPI,
   KPIStatus,
   Milestone,
@@ -63,7 +65,9 @@ interface StoreContextType {
     title: string;
     notes?: string;
     ownerId: string;
-    workingAreaId: string;
+    category?: ActionCategory;
+    subCategory?: NonResearchSubCategory;
+    workingAreaId?: string;
     priority: ActionPriority;
     status?: ActionStatus;
     dueDate?: string;
@@ -816,17 +820,22 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     title: string;
     notes?: string;
     ownerId: string;
-    workingAreaId: string;
+    category?: ActionCategory;
+    subCategory?: NonResearchSubCategory;
+    workingAreaId?: string;
     priority: ActionPriority;
     status?: ActionStatus;
     dueDate?: string;
   }) => {
+    const isNonResearch = data.category === 'non_research';
     const newAction: ActionItem = {
       id: `act_${Date.now()}`,
       title: data.title,
       notes: data.notes,
       ownerId: data.ownerId,
-      workingAreaId: data.workingAreaId,
+      category: data.category || 'research',
+      subCategory: isNonResearch ? data.subCategory : undefined,
+      workingAreaId: isNonResearch ? undefined : data.workingAreaId,
       priority: data.priority,
       status: data.status || 'todo',
       dueDate: data.dueDate,
@@ -1021,6 +1030,8 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           quarter,
           actorId: a.completedBy || a.ownerId,
           workingAreaId: a.workingAreaId,
+          category: a.category || 'research',
+          subCategory: a.subCategory,
           details: a.notes,
           comment: a.completionComment,
           output: a.completionOutput,

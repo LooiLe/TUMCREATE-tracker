@@ -6,6 +6,9 @@ import {
   ActionItem,
   ActionPriority,
   ActionStatus,
+  ActionCategory,
+  NonResearchSubCategory,
+  NON_RESEARCH_SUBCATEGORY_CONFIG,
   PRIORITY_CONFIG,
   ACTION_STATUS_CONFIG,
   AVAILABILITY_LABELS,
@@ -49,7 +52,9 @@ import {
   Target,
   CalendarDays,
   Table as TableIcon,
-  LayoutGrid
+  LayoutGrid,
+  FlaskConical,
+  Briefcase,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -226,6 +231,8 @@ export default function ActionsPage() {
   const [formTitle, setFormTitle] = useState('');
   const [formNotes, setFormNotes] = useState('');
   const [formOwnerId, setFormOwnerId] = useState(currentUser.id);
+  const [formCategory, setFormCategory] = useState<ActionCategory>('research');
+  const [formSubCategory, setFormSubCategory] = useState<NonResearchSubCategory>('General');
   const [formWorkingAreaId, setFormWorkingAreaId] = useState(workingAreas[0]?.id || 'wa_1');
   const [formPriority, setFormPriority] = useState<ActionPriority>('medium');
   const [formStatus, setFormStatus] = useState<ActionStatus>('todo');
@@ -235,11 +242,13 @@ export default function ActionsPage() {
 
   const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
 
-  // Open Create Modal (Single unified creation flow)
-  const handleOpenCreateModal = () => {
+  // Open Create Modal (Supports specifying default category: 'research' or 'non_research')
+  const handleOpenCreateModal = (defaultCategory: ActionCategory = 'research') => {
     setFormTitle('');
     setFormNotes('');
     setFormOwnerId(currentUser.id); // Defaults to current user
+    setFormCategory(defaultCategory);
+    setFormSubCategory('General');
     setFormWorkingAreaId(workingAreas[0]?.id || 'wa_1');
     setFormPriority('medium');
     setFormStatus('todo');
@@ -260,7 +269,9 @@ export default function ActionsPage() {
     setFormTitle(action.title);
     setFormNotes(action.notes || '');
     setFormOwnerId(action.ownerId);
-    setFormWorkingAreaId(action.workingAreaId);
+    setFormCategory(action.category || 'research');
+    setFormSubCategory(action.subCategory || 'General');
+    setFormWorkingAreaId(action.workingAreaId || workingAreas[0]?.id || 'wa_1');
     setFormPriority(action.priority);
     setFormStatus(action.status);
     setFormDueDate(action.dueDate || '');
@@ -275,12 +286,16 @@ export default function ActionsPage() {
     e.preventDefault();
     if (!formTitle.trim()) return;
 
+    const isNonResearch = formCategory === 'non_research';
+
     if (editingAction) {
       updateAction(editingAction.id, {
         title: formTitle.trim(),
         notes: formNotes.trim() || undefined,
         ownerId: formOwnerId,
-        workingAreaId: formWorkingAreaId,
+        category: formCategory,
+        subCategory: isNonResearch ? formSubCategory : undefined,
+        workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
         priority: formPriority,
         status: formStatus,
         dueDate: formDueDate || undefined,
@@ -292,7 +307,9 @@ export default function ActionsPage() {
         title: formTitle.trim(),
         notes: formNotes.trim() || undefined,
         ownerId: formOwnerId,
-        workingAreaId: formWorkingAreaId,
+        category: formCategory,
+        subCategory: isNonResearch ? formSubCategory : undefined,
+        workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
         priority: formPriority,
         status: formStatus,
         dueDate: formDueDate || undefined,
@@ -405,9 +422,10 @@ export default function ActionsPage() {
         const q = searchQuery.toLowerCase();
         const titleMatch = act.title.toLowerCase().includes(q);
         const notesMatch = act.notes?.toLowerCase().includes(q);
+        const subCatMatch = act.subCategory?.toLowerCase().includes(q);
         const owner = users.find((u) => u.id === act.ownerId);
         const ownerMatch = owner?.name.toLowerCase().includes(q);
-        if (!titleMatch && !notesMatch && !ownerMatch) return false;
+        if (!titleMatch && !notesMatch && !ownerMatch && !subCatMatch) return false;
       }
       return true;
     });
@@ -418,9 +436,25 @@ export default function ActionsPage() {
     return filteredActions.filter((a) => a.status !== 'completed');
   }, [filteredActions]);
 
+  const activeResearchActions = useMemo(() => {
+    return activeActions.filter((a) => a.category !== 'non_research');
+  }, [activeActions]);
+
+  const activeNonResearchActions = useMemo(() => {
+    return activeActions.filter((a) => a.category === 'non_research');
+  }, [activeActions]);
+
   const completedActions = useMemo(() => {
     return filteredActions.filter((a) => a.status === 'completed');
   }, [filteredActions]);
+
+  const completedResearchActions = useMemo(() => {
+    return completedActions.filter((a) => a.category !== 'non_research');
+  }, [completedActions]);
+
+  const completedNonResearchActions = useMemo(() => {
+    return completedActions.filter((a) => a.category === 'non_research');
+  }, [completedActions]);
 
   // Attention Needed (Urgent, Overdue, Blocked)
   const attentionActions = useMemo(() => {
@@ -448,9 +482,11 @@ export default function ActionsPage() {
     const map = new Map<string, ActionItem[]>();
     workingAreas.forEach((w) => map.set(w.id, []));
     activeActions.forEach((act) => {
-      const list = map.get(act.workingAreaId) || [];
-      list.push(act);
-      map.set(act.workingAreaId, list);
+      if (act.workingAreaId) {
+        const list = map.get(act.workingAreaId) || [];
+        list.push(act);
+        map.set(act.workingAreaId, list);
+      }
     });
     return Array.from(map.entries()).map(([areaId, acts]) => ({
       area: workingAreas.find((w) => w.id === areaId)!,
@@ -595,12 +631,30 @@ export default function ActionsPage() {
               {/* Status */}
               {renderStatusBadge(action.status)}
 
-              {/* Working Area — only show when NOT grouped by area (avoids redundancy) */}
-              {groupBy !== 'area' && area && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
-                  <Tag className="w-3 h-3 text-zinc-400" />
-                  <span>{area.name}</span>
-                </span>
+              {/* Working Area or Non-Research Sub-Category */}
+              {action.category === 'non_research' ? (
+                action.subCategory ? (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                      NON_RESEARCH_SUBCATEGORY_CONFIG[action.subCategory]?.badgeClass ||
+                      'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    <Layers className="w-3 h-3" />
+                    <span>{action.subCategory}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300">
+                    <span>General</span>
+                  </span>
+                )
+              ) : (
+                groupBy !== 'area' && area && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
+                    <Tag className="w-3 h-3 text-zinc-400" />
+                    <span>{area.name}</span>
+                  </span>
+                )
               )}
 
               {/* Owner Avatar & Name */}
@@ -654,15 +708,19 @@ export default function ActionsPage() {
     actions,
     showPeopleColumn = true,
     showAreaColumn = true,
+    variant = 'research',
   }: {
     actions: ActionItem[];
     showPeopleColumn?: boolean;
     showAreaColumn?: boolean;
+    variant?: 'research' | 'non_research';
   }) => {
     if (actions.length === 0) {
       return (
         <div className="p-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">No actions to display.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {variant === 'non_research' ? 'No non-research actions to display.' : 'No actions to display.'}
+          </p>
         </div>
       );
     }
@@ -710,7 +768,9 @@ export default function ActionsPage() {
                 <th className="py-2.5 px-3 whitespace-nowrap">People</th>
               )}
               {showAreaColumn && (
-                <th className="py-2.5 px-3 whitespace-nowrap">Working Area</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">
+                  {variant === 'non_research' ? 'Sub-Category' : 'Working Area'}
+                </th>
               )}
               <th className="py-2.5 px-3 text-right whitespace-nowrap">Details</th>
             </tr>
@@ -833,10 +893,26 @@ export default function ActionsPage() {
                     </td>
                   )}
 
-                  {/* Working Area */}
+                  {/* Working Area or Sub-Category */}
                   {showAreaColumn && (
                     <td className="py-2.5 px-3 whitespace-nowrap">
-                      {area ? (
+                      {variant === 'non_research' ? (
+                        act.subCategory ? (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                              NON_RESEARCH_SUBCATEGORY_CONFIG[act.subCategory]?.badgeClass ||
+                              'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            <Layers className="w-2.5 h-2.5" />
+                            <span>{act.subCategory}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300">
+                            <span>General</span>
+                          </span>
+                        )
+                      ) : area ? (
                         <span
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md max-w-[160px] truncate"
                           title={area.name}
@@ -871,15 +947,21 @@ export default function ActionsPage() {
   };
 
   // Archive Table Component (Compact table view matching supervisor requirements)
-  const ArchiveTable = ({ records }: { records: TimelineRecord[] }) => {
+  const ArchiveTable = ({
+    records,
+    variant = 'research',
+  }: {
+    records: TimelineRecord[];
+    variant?: 'research' | 'non_research';
+  }) => {
     if (records.length === 0) {
       return (
-        <div className="bg-zinc-50 dark:bg-zinc-850/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center">
-          <History className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
-          <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-1">
-            No activity recorded matching criteria
+        <div className="bg-zinc-50 dark:bg-zinc-850/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 text-center">
+          <History className="w-7 h-7 text-zinc-400 mx-auto mb-1.5" />
+          <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mb-0.5">
+            {variant === 'non_research' ? 'No non-research archive items matching criteria' : 'No research activity recorded matching criteria'}
           </h3>
-          <p className="text-[11px] text-zinc-500 max-w-sm mx-auto mb-3">
+          <p className="text-[11px] text-zinc-500 max-w-sm mx-auto mb-2">
             No records match your filters for {formatQuarterLabel(selectedArchiveQuarter)}.
           </p>
           <button
@@ -890,7 +972,7 @@ export default function ActionsPage() {
               setSelectedArchiveActorId('all');
               setArchiveSearchQuery('');
             }}
-            className="px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer"
+            className="px-2.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer"
           >
             Reset Filters
           </button>
@@ -907,7 +989,9 @@ export default function ActionsPage() {
               <th className="py-2.5 px-3 whitespace-nowrap">Type</th>
               <th className="py-2.5 px-3 whitespace-nowrap">Date</th>
               <th className="py-2.5 px-3 whitespace-nowrap">People</th>
-              <th className="py-2.5 px-3 whitespace-nowrap">Working Area</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">
+                {variant === 'non_research' ? 'Sub-Category' : 'Working Area'}
+              </th>
               <th className="py-2.5 px-3 whitespace-nowrap">Deliverable / Output</th>
               <th className="py-2.5 px-3 text-right whitespace-nowrap">Details</th>
             </tr>
@@ -1015,26 +1099,38 @@ export default function ActionsPage() {
                     )}
                   </td>
 
-                  {/* Working Area / Category */}
+                  {/* Working Area / Sub-Category */}
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    {record.type === 'event' ? (
-                      (() => {
-                        const cat = calendarCategories?.find(
-                          (c) => c.id === (record.rawRecord as CalendarEvent)?.categoryId
-                        );
-                        return cat ? (
-                          <span
-                            className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md max-w-[150px] truncate"
-                            style={{ backgroundColor: `${cat.colour}18`, color: cat.colour }}
-                            title={`Event Category: ${cat.name}`}
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: cat.colour }} />
-                            <span className="truncate">{cat.name}</span>
-                          </span>
-                        ) : (
-                          <span className="text-zinc-400 text-[11px]">—</span>
-                        );
-                      })()
+                    {variant === 'non_research' ? (
+                      record.type === 'event' ? (
+                        (() => {
+                          const cat = calendarCategories?.find(
+                            (c) => c.id === (record.rawRecord as CalendarEvent)?.categoryId
+                          );
+                          return (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                            >
+                              <Calendar className="w-2.5 h-2.5" />
+                              <span>{cat ? cat.name : 'Event'}</span>
+                            </span>
+                          );
+                        })()
+                      ) : record.subCategory ? (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                            NON_RESEARCH_SUBCATEGORY_CONFIG[record.subCategory]?.badgeClass ||
+                            'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          <Layers className="w-2.5 h-2.5" />
+                          <span>{record.subCategory}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300">
+                          <span>General</span>
+                        </span>
+                      )
                     ) : area ? (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md max-w-[150px] truncate"
@@ -1132,7 +1228,9 @@ export default function ActionsPage() {
             <div className="text-2xl font-bold text-zinc-900 dark:text-white mt-1">
               {activeActions.length}
             </div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">Across {workingAreas.length} working areas</div>
+            <div className="text-[10px] text-zinc-400 mt-0.5">
+              {activeResearchActions.length} Research · {activeNonResearchActions.length} Non-Research
+            </div>
           </button>
 
           <button
@@ -1541,12 +1639,14 @@ export default function ActionsPage() {
               groupedByPerson.map((grp) => {
                 if (grp.actions.length === 0) return null;
                 const avail = AVAILABILITY_LABELS[grp.user.availabilityStatus || 'active'];
+                const personResearch = grp.actions.filter((a) => a.category !== 'non_research');
+                const personNonResearch = grp.actions.filter((a) => a.category === 'non_research');
 
                 return (
-                  <div key={grp.user.id} className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 px-1">
+                  <div key={grp.user.id} className="space-y-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden shadow-xs shrink-0">
+                        <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold overflow-hidden shadow-xs shrink-0">
                           {grp.user.avatarUrl ? (
                             <img src={grp.user.avatarUrl} alt={grp.user.name} className="w-full h-full object-cover" />
                           ) : (
@@ -1562,30 +1662,130 @@ export default function ActionsPage() {
                         </span>
                       </div>
                     </div>
-                    <ActionsTable actions={grp.actions} showPeopleColumn={false} showAreaColumn={true} />
+
+                    {/* Research Actions for this member */}
+                    {personResearch.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                          <FlaskConical className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Research Actions</span>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                            {personResearch.length}
+                          </span>
+                        </div>
+                        <ActionsTable actions={personResearch} showPeopleColumn={false} showAreaColumn={true} variant="research" />
+                      </div>
+                    )}
+
+                    {/* Non-Research Actions for this member */}
+                    {personNonResearch.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                          <Briefcase className="w-3.5 h-3.5 text-purple-600" />
+                          <span>Non-Research Actions</span>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                            {personNonResearch.length}
+                          </span>
+                        </div>
+                        <ActionsTable actions={personNonResearch} showPeopleColumn={false} showAreaColumn={true} variant="non_research" />
+                      </div>
+                    )}
                   </div>
                 );
               })
             ) : groupBy === 'area' ? (
-              groupedByArea.map((grp) => {
-                if (grp.actions.length === 0) return null;
+              <div className="space-y-6">
+                {groupedByArea.map((grp) => {
+                  if (grp.actions.length === 0) return null;
 
-                return (
-                  <div key={grp.area.id} className="space-y-2">
+                  return (
+                    <div key={grp.area.id} className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <div className="flex items-center gap-2">
+                          <Tag className="w-4 h-4 text-blue-600" />
+                          <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
+                          <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
+                        </div>
+                      </div>
+                      <ActionsTable actions={grp.actions} showPeopleColumn={true} showAreaColumn={false} variant="research" />
+                    </div>
+                  );
+                })}
+
+                {/* Non-Research Actions Section when grouped by area */}
+                {activeNonResearchActions.length > 0 && (
+                  <div className="space-y-2 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                     <div className="flex items-center justify-between gap-2 px-1">
                       <div className="flex items-center gap-2">
-                        <Tag className="w-4 h-4 text-blue-600" />
-                        <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
-                        <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
+                        <Briefcase className="w-4 h-4 text-purple-600" />
+                        <span className="text-sm font-bold text-zinc-900 dark:text-white">Non-Research Actions</span>
+                        <span className="text-xs text-zinc-400">({activeNonResearchActions.length} actions)</span>
                       </div>
                     </div>
-                    <ActionsTable actions={grp.actions} showPeopleColumn={true} showAreaColumn={false} />
+                    <ActionsTable actions={sortActions(activeNonResearchActions)} showPeopleColumn={true} showAreaColumn={true} variant="non_research" />
                   </div>
-                );
-              })
+                )}
+              </div>
             ) : (
-              /* Flat / All Actions Unified Table */
-              <ActionsTable actions={sortActions(activeActions)} showPeopleColumn={true} showAreaColumn={true} />
+              /* Flat / All Actions: 2 Separate Tables for Research & Non-Research */
+              <div className="space-y-8">
+                {/* 1. Research Actions Table */}
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shadow-xs">
+                        <FlaskConical className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Research Actions</h3>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                            {activeResearchActions.length}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Active tasks aligned with project working areas
+                        </p>
+                      </div>
+                    </div>
+
+                  </div>
+                  <ActionsTable
+                    actions={sortActions(activeResearchActions)}
+                    showPeopleColumn={true}
+                    showAreaColumn={true}
+                    variant="research"
+                  />
+                </div>
+
+                {/* 2. Non-Research Actions Table */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-xs">
+                        <Briefcase className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Non-Research Actions</h3>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                            {activeNonResearchActions.length}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          General operations, team activities, and collaborations
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <ActionsTable
+                    actions={sortActions(activeNonResearchActions)}
+                    showPeopleColumn={true}
+                    showAreaColumn={true}
+                    variant="non_research"
+                  />
+                </div>
+              </div>
             )
           ) : (
             /* ===== CARDS VIEW (Detailed Cards) ===== */
@@ -1652,11 +1852,35 @@ export default function ActionsPage() {
                 );
               })
             ) : (
-              /* Flat List */
-              <div className="space-y-2.5">
-                {sortActions(activeActions).map((act) => (
-                  <ActionCard key={act.id} action={act} />
-                ))}
+              /* Flat List Cards View Separated by Research & Non-Research */
+              <div className="space-y-8">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 px-1">
+                    <FlaskConical className="w-4 h-4 text-blue-600" />
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                      Research Actions ({activeResearchActions.length})
+                    </h3>
+                  </div>
+                  <div className="space-y-2.5">
+                    {sortActions(activeResearchActions).map((act) => (
+                      <ActionCard key={act.id} action={act} />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-2 px-1">
+                    <Briefcase className="w-4 h-4 text-purple-600" />
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                      Non-Research Actions ({activeNonResearchActions.length})
+                    </h3>
+                  </div>
+                  <div className="space-y-2.5">
+                    {sortActions(activeNonResearchActions).map((act) => (
+                      <ActionCard key={act.id} action={act} />
+                    ))}
+                  </div>
+                </div>
               </div>
             )
           )}
@@ -1925,7 +2149,59 @@ export default function ActionsPage() {
 
                     {/* Archive Content: Table vs Timeline Stream */}
                     {archiveViewMode === 'table' ? (
-                      <ArchiveTable records={sortedArchiveRecords} />
+                      <div className="space-y-8">
+                        {/* 1. Research History Archive Table */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2 px-1">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shadow-xs">
+                                <FlaskConical className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Research History Archive</h3>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                                    {sortedArchiveRecords.filter((r) => r.category !== 'non_research' && r.type !== 'event').length}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  Completed research deliverables, milestone achievements, and blockers
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <ArchiveTable
+                            records={sortedArchiveRecords.filter((r) => r.category !== 'non_research' && r.type !== 'event')}
+                            variant="research"
+                          />
+                        </div>
+
+                        {/* 2. Non-Research History Archive Table */}
+                        <div className="space-y-3 pt-2">
+                          <div className="flex items-center justify-between gap-2 px-1">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-xs">
+                                <Briefcase className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Non-Research History Archive</h3>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                                    {sortedArchiveRecords.filter((r) => r.category === 'non_research' || r.type === 'event').length}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  Completed activities, external collaborations, general actions, and events
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <ArchiveTable
+                            records={sortedArchiveRecords.filter((r) => r.category === 'non_research' || r.type === 'event')}
+                            variant="non_research"
+                          />
+                        </div>
+                      </div>
                     ) : sortedArchiveRecords.length === 0 ? (
                       <div className="bg-zinc-50 dark:bg-zinc-850/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center">
                         <History className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
@@ -2238,48 +2514,138 @@ export default function ActionsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Owner <span className="text-red-500">*</span>
-                    {!isPIOrAdmin && <span className="text-zinc-400 font-normal ml-1">(Assigned to you)</span>}
-                  </label>
-                  {isPIOrAdmin ? (
+              {/* Action Category Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Action Category <span className="text-red-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-100 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                  <button
+                    type="button"
+                    onClick={() => setFormCategory('research')}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      formCategory === 'research'
+                        ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs border border-zinc-200/80 dark:border-zinc-700'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    <span>Research Action</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormCategory('non_research')}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      formCategory === 'non_research'
+                        ? 'bg-white dark:bg-zinc-900 text-purple-600 dark:text-purple-400 shadow-xs border border-zinc-200/80 dark:border-zinc-700'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>Non-Research Action</span>
+                  </button>
+                </div>
+              </div>
+
+              {formCategory === 'research' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Owner <span className="text-red-500">*</span>
+                      {!isPIOrAdmin && <span className="text-zinc-400 font-normal ml-1">(Assigned to you)</span>}
+                    </label>
+                    {isPIOrAdmin ? (
+                      <select
+                        value={formOwnerId}
+                        onChange={(e) => setFormOwnerId(e.target.value)}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        {users.filter((u) => !u.isResigned).map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({ROLE_LABELS[u.role]})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 font-medium">
+                        {currentUser.name} ({ROLE_LABELS[currentUser.role]})
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Working Area <span className="text-red-500">*</span>
+                    </label>
                     <select
-                      value={formOwnerId}
-                      onChange={(e) => setFormOwnerId(e.target.value)}
+                      value={formWorkingAreaId}
+                      onChange={(e) => setFormWorkingAreaId(e.target.value)}
                       className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                     >
-                      {users.filter((u) => !u.isResigned).map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} ({ROLE_LABELS[u.role]})
+                      {workingAreas.map((area) => (
+                        <option key={area.id} value={area.id}>
+                          {area.name}
                         </option>
                       ))}
                     </select>
-                  ) : (
-                    <div className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 font-medium">
-                      {currentUser.name} ({ROLE_LABELS[currentUser.role]})
-                    </div>
-                  )}
+                  </div>
                 </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Owner <span className="text-red-500">*</span>
+                      {!isPIOrAdmin && <span className="text-zinc-400 font-normal ml-1">(Assigned to you)</span>}
+                    </label>
+                    {isPIOrAdmin ? (
+                      <select
+                        value={formOwnerId}
+                        onChange={(e) => setFormOwnerId(e.target.value)}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        {users.filter((u) => !u.isResigned).map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({ROLE_LABELS[u.role]})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 font-medium">
+                        {currentUser.name} ({ROLE_LABELS[currentUser.role]})
+                      </div>
+                    )}
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Working Area <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={formWorkingAreaId}
-                    onChange={(e) => setFormWorkingAreaId(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  >
-                    {workingAreas.map((area) => (
-                      <option key={area.id} value={area.id}>
-                        {area.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      Sub-Category <span className="text-red-500">*</span>
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['General', 'Activity', 'Collaboration'] as NonResearchSubCategory[]).map((sub) => {
+                        const isSelected = formSubCategory === sub;
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => setFormSubCategory(sub)}
+                            className={`py-2 px-3 text-xs font-semibold rounded-lg border text-center transition-all cursor-pointer flex items-center justify-center ${
+                              isSelected
+                                ? sub === 'General'
+                                  ? 'bg-slate-100 dark:bg-slate-800 border-slate-400 dark:border-slate-500 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-400'
+                                  : sub === 'Activity'
+                                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200 shadow-xs ring-1 ring-amber-400'
+                                  : 'bg-purple-50 dark:bg-purple-950/50 border-purple-400 dark:border-purple-600 text-purple-900 dark:text-purple-200 shadow-xs ring-1 ring-purple-400'
+                                : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300'
+                            }`}
+                          >
+                            <span>{sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -2432,12 +2798,19 @@ export default function ActionsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   {renderPriorityBadge(selectedActionForDetail.priority)}
                   {renderStatusBadge(selectedActionForDetail.status)}
-                  {area && (
+                  {selectedActionForDetail.category === 'non_research' ? (
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${
+                      NON_RESEARCH_SUBCATEGORY_CONFIG[selectedActionForDetail.subCategory || 'General'].badgeClass
+                    }`}>
+                      <Briefcase className="w-3 h-3" />
+                      <span>Non-Research · {selectedActionForDetail.subCategory || 'General'}</span>
+                    </span>
+                  ) : area ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
-                      <Tag className="w-3 h-3 text-zinc-400" />
+                      <FlaskConical className="w-3 h-3 text-blue-500" />
                       <span>{area.name}</span>
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
                 <button
@@ -2489,9 +2862,11 @@ export default function ActionsPage() {
                 </div>
 
                 <div>
-                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Created / Area</div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Category / Area</div>
                   <div className="mt-1 text-zinc-700 dark:text-zinc-300 font-medium">
-                    {area?.name || 'General Area'} {creator ? `· by ${creator.name}` : ''}
+                    {selectedActionForDetail.category === 'non_research'
+                      ? `Non-Research (${selectedActionForDetail.subCategory || 'General'})`
+                      : (area?.name || 'Research Area')} {creator ? `· by ${creator.name}` : ''}
                   </div>
                 </div>
               </div>
