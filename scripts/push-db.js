@@ -37,6 +37,25 @@ async function main() {
       // Ignore if table/type/index already exists
       if (err.message && (err.message.includes('already exists') || err.message.includes('42P07') || err.message.includes('42710') || err.message.includes('42704'))) {
         console.log(`   [${i + 1}/${statements.length}] SKIPPED (already exists): ${firstLine}...`);
+
+        // If it was a CREATE TABLE statement, ensure all its columns exist in the table
+        const match = stmt.match(/^CREATE\s+TABLE\s+("?[a-zA-Z0-9_]+"?)[\s\S]*?\(([\s\S]+)\)$/i);
+        if (match) {
+          const tableName = match[1];
+          const body = match[2];
+          const lines = body.split('\n');
+          for (const line of lines) {
+            const trimmed = line.trim().replace(/,$/, '');
+            // Only process column definitions (starts with quoted identifier and not CONSTRAINT)
+            if (trimmed.startsWith('"') && !trimmed.toUpperCase().startsWith('CONSTRAINT')) {
+              try {
+                await prisma.$executeRawUnsafe(`ALTER TABLE ${tableName} ADD COLUMN IF NOT EXISTS ${trimmed}`);
+              } catch (alterErr) {
+                // Ignore if it's already there or syntax warning
+              }
+            }
+          }
+        }
       } else {
         console.error(`   [${i + 1}/${statements.length}] FAILED: ${firstLine}`);
         throw err;
