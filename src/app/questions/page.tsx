@@ -29,7 +29,8 @@ import {
   Trash2,
   RotateCcw,
   ExternalLink,
-  Edit3
+  Edit3,
+  User as UserIcon
 } from 'lucide-react';
 import Link from 'next/link';
 import { canResolveQuestion, canEditQuestion, canDeleteQuestion } from '@/lib/permissions';
@@ -88,6 +89,9 @@ function QuestionsContent() {
 
   // Reply Draft
   const [replyText, setReplyText] = useState('');
+
+  // Delete Question Confirmation Modal State
+  const [questionToDelete, setQuestionToDelete] = useState<Question | null>(null);
 
   // Handle URL query parameters if directed from Actions or Milestones
   useEffect(() => {
@@ -344,7 +348,7 @@ function QuestionsContent() {
                   <div
                     key={q.id}
                     onClick={() => setSelectedQuestionId(q.id)}
-                    className={`p-4 rounded-2xl border transition-all cursor-pointer ${
+                    className={`p-4 rounded-2xl border transition-all cursor-pointer group ${
                       isSelected
                         ? 'border-blue-600 dark:border-blue-500 bg-blue-50/30 dark:bg-blue-950/20 shadow-md ring-1 ring-blue-600/30'
                         : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 shadow-xs'
@@ -358,9 +362,24 @@ function QuestionsContent() {
                         </span>
                       </div>
 
-                      <span className="text-[10px] text-zinc-400">
-                        {new Date(q.createdAt).toLocaleDateString()}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-zinc-400">
+                          {new Date(q.createdAt).toLocaleDateString()}
+                        </span>
+                        {canDeleteQuestion(currentUser, q) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setQuestionToDelete(q);
+                            }}
+                            className="p-1 text-zinc-400 hover:text-rose-600 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                            title="Delete Question"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white leading-snug">
@@ -455,11 +474,8 @@ function QuestionsContent() {
                       {/* Author / Admin Delete button */}
                       {canDeleteQuestion(currentUser, activeQuestion) && (
                         <button
-                          onClick={() => {
-                            if (confirm('Delete this question thread?')) {
-                              deleteQuestion(activeQuestion.id);
-                            }
-                          }}
+                          type="button"
+                          onClick={() => setQuestionToDelete(activeQuestion)}
                           className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                           title="Delete Thread"
                         >
@@ -889,6 +905,95 @@ function QuestionsContent() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Delete Question Confirmation Modal */}
+      {questionToDelete && (
+        <div
+          className="fixed inset-0 z-70 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setQuestionToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete Question?
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  Are you sure you want to delete this question thread? All responses and discussion will be permanently removed.
+                </p>
+
+                {/* Question Details Card */}
+                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
+                  <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                    {renderPriorityBadge(questionToDelete.priority)}
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${QUESTION_STATUS_CONFIG[questionToDelete.status].badgeClass}`}>
+                      {QUESTION_STATUS_CONFIG[questionToDelete.status].label}
+                    </span>
+                  </div>
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white leading-snug break-words">
+                    {questionToDelete.title}
+                  </h4>
+                  {questionToDelete.details && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                      {questionToDelete.details}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {(() => {
+                      const asker = users.find((u) => u.id === questionToDelete.askerId);
+                      return asker ? (
+                        <div className="flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium">
+                          <UserIcon className="w-3 h-3 text-zinc-400 shrink-0" />
+                          <span>Asked by {asker.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    {(() => {
+                      const area = workingAreas.find((w) => w.id === questionToDelete.workingAreaId);
+                      return area ? (
+                        <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-medium">
+                          <Tag className="w-3 h-3 shrink-0" />
+                          <span>{area.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setQuestionToDelete(null)}
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteQuestion(questionToDelete.id);
+                  if (selectedQuestionId === questionToDelete.id) {
+                    const remaining = questions.filter((q) => q.id !== questionToDelete.id);
+                    setSelectedQuestionId(remaining[0]?.id || '');
+                  }
+                  setQuestionToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Thread</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

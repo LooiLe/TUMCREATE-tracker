@@ -151,7 +151,7 @@ interface StoreContextType {
   addNotification: (notif: Omit<AppNotification, 'id' | 'createdAt' | 'isRead'>) => void;
 
   auditLogs: AuditLogEntry[];
-  logAudit: (entry: { action: string; targetType: AuditLogEntry['targetType']; targetId: string; details?: string }) => void;
+  logAudit: (entry: { action: string; targetType: AuditLogEntry['targetType']; targetId: string; details?: string; actorId?: string }) => void;
 
   resetToDefaults: () => void;
   exportWorkspaceJSON: () => void;
@@ -434,7 +434,20 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (Array.isArray(d.questions)) setQuestions(d.questions);
     if (Array.isArray(d.questionAnswers)) setQuestionAnswers(d.questionAnswers);
     if (Array.isArray(d.notifications)) setNotifications(d.notifications);
-    if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
+    if (Array.isArray(d.auditLogs)) {
+      setAuditLogs((prev) => {
+        const logMap = new Map<string, AuditLogEntry>();
+        d.auditLogs.forEach((l: AuditLogEntry) => logMap.set(l.id, l));
+        prev.forEach((l: AuditLogEntry) => {
+          if (!logMap.has(l.id)) {
+            logMap.set(l.id, l);
+          }
+        });
+        return Array.from(logMap.values()).sort(
+          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+        );
+      });
+    }
   };
 
   const syncWithDatabase = async (source = 'auto') => {
@@ -602,10 +615,10 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     auditLogs,
   ]);
 
-  const logAudit = (entry: { action: string; targetType: AuditLogEntry['targetType']; targetId: string; details?: string }) => {
+  const logAudit = (entry: { action: string; targetType: AuditLogEntry['targetType']; targetId: string; details?: string; actorId?: string }) => {
     const newEntry: AuditLogEntry = {
       id: `log_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      actorId: currentUser?.id || 'system',
+      actorId: entry.actorId || currentUser?.id || 'system',
       action: entry.action,
       targetType: entry.targetType,
       targetId: entry.targetId,
@@ -613,6 +626,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       timestamp: new Date().toISOString(),
     };
     setAuditLogs((prev) => [newEntry, ...prev]);
+    apiPost('/api/audit-logs', newEntry);
   };
 
   const addNotification = (notif: Omit<AppNotification, 'id' | 'createdAt' | 'isRead'>) => {

@@ -25,10 +25,11 @@ export default function AdminPage() {
     users,
     updateUser,
     auditLogs,
-    resetToDefaults
+    resetToDefaults,
+    isLoaded,
   } = useStore();
 
-  const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
+  const isPIOrAdmin = currentUser?.role === 'pi' || currentUser?.isAdministrator;
 
   const [activeTab, setActiveTab] = useState<'areas' | 'users' | 'audit'>('areas');
   const [newAreaName, setNewAreaName] = useState('');
@@ -58,6 +59,14 @@ export default function AdminPage() {
     updateWorkingArea(editingAreaId, editName.trim(), editDesc.trim() || undefined);
     setEditingAreaId(null);
   };
+
+  if (!isLoaded) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center p-6">
+        <div className="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!isPIOrAdmin) {
     return (
@@ -298,26 +307,38 @@ export default function AdminPage() {
               Immutable record of actions, KPI updates, milestone completions, and configuration changes.
             </p>
 
-            <div className="space-y-2 max-h-96 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
-              {auditLogs.map((log) => {
-                const actor = users.find((u) => u.id === log.actorId);
-                return (
-                  <div key={log.id} className="pt-2 text-xs flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        {log.details || log.action}
+            {auditLogs.length === 0 ? (
+              <div className="py-8 text-center text-zinc-400 dark:text-zinc-500 text-xs">
+                No audit trail entries recorded yet.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
+                {auditLogs.map((log) => {
+                  const actor = users.find((u) => u.id === log.actorId);
+                  const actorDisplay = actor?.name || (log.actorId === 'system' ? 'System Automations' : log.actorId);
+                  const dateObj = new Date(log.timestamp);
+                  const dateStr = !isNaN(dateObj.getTime())
+                    ? `${dateObj.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+                    : log.timestamp;
+
+                  return (
+                    <div key={log.id} className="pt-2 text-xs flex items-start justify-between gap-3">
+                      <div>
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                          {log.details || log.action}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5">
+                          By <span className="text-zinc-600 dark:text-zinc-300 font-medium">{actorDisplay}</span> • Target: <code className="font-mono text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 rounded">{log.targetType}/{log.targetId}</code>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5">
-                        By {actor?.name || log.actorId} • Target: <code className="font-mono text-[10px]">{log.targetType}/{log.targetId}</code>
-                      </div>
+                      <span className="text-[10px] text-zinc-400 shrink-0 font-mono text-right">
+                        {dateStr}
+                      </span>
                     </div>
-                    <span className="text-[10px] text-zinc-400 shrink-0 font-mono">
-                      {new Date(log.timestamp).toLocaleTimeString()}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

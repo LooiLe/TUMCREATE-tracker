@@ -353,20 +353,24 @@ export default function CalendarPage() {
     return 'All Scheduled Events';
   }, [viewMode, currentDate, weekDays, agendaFilter]);
 
-  // Handle Start Date change with automatic end date validation/adjustment
+  // Handle Start Date change with automatic end date validation/adjustment (maintains duration like Google Calendar)
   const handleStartDateChange = (newStart: string) => {
     setEventStartDate(newStart);
     const startMs = new Date(newStart).getTime();
-    const endMs = new Date(eventEndDate).getTime();
+    const prevStartMs = new Date(eventStartDate).getTime();
+    const prevEndMs = new Date(eventEndDate).getTime();
 
-    // If end is before or equal to start, automatically set end to 1 hour after start
-    if (isNaN(endMs) || endMs <= startMs) {
-      const autoEnd = new Date(startMs + 60 * 60 * 1000);
-      setEventEndDate(toLocalDatetimeInput(autoEnd));
-      setDateError(null);
-    } else {
-      setDateError(null);
-    }
+    if (isNaN(startMs)) return;
+
+    // Calculate existing duration (defaults to 1 hour if invalid or zero)
+    const existingDurationMs = (!isNaN(prevStartMs) && !isNaN(prevEndMs) && prevEndMs > prevStartMs)
+      ? prevEndMs - prevStartMs
+      : 60 * 60 * 1000;
+
+    // Automatically shift the End Date by the same duration
+    const autoEnd = new Date(startMs + existingDurationMs);
+    setEventEndDate(toLocalDatetimeInput(autoEnd));
+    setDateError(null);
   };
 
   // Handle End Date change with validation

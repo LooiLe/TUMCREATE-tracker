@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 
     const formatted = logs.map(l => ({
       id: l.id,
-      actorId: l.actorId,
+      actorId: l.actorId || 'system',
       action: l.action,
       targetType: l.targetType as any,
       targetId: l.targetId,
@@ -37,17 +37,43 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { id, actorId, action, targetType, targetId, details, timestamp } = body;
 
-    if (!actorId || !action || !targetType || !targetId) {
+    if (!action || !targetType || !targetId) {
       return NextResponse.json(
-        { success: false, error: 'Missing required audit fields: actorId, action, targetType, targetId' },
+        { success: false, error: 'Missing required audit fields: action, targetType, targetId' },
         { status: 400 }
       );
     }
 
-    const log = await prisma.auditLog.create({
-      data: {
-        id: id || `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        actorId,
+    // Verify actorId exists in the User table to prevent Foreign Key constraint violations
+    let validActorId: string | null = null;
+    if (actorId && actorId !== 'system') {
+      try {
+        const userExists = await prisma.user.findUnique({
+          where: { id: actorId },
+          select: { id: true },
+        });
+        if (userExists) {
+          validActorId = userExists.id;
+        }
+      } catch (checkErr) {
+        console.warn('Could not verify actor user existence, defaulting to system/null:', checkErr);
+      }
+    }
+
+    const logId = id || `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+
+    const log = await prisma.auditLog.upsert({
+      where: { id: logId },
+      update: {
+        actorId: validActorId,
+        action,
+        targetType,
+        targetId,
+        details: details || null,
+      },
+      create: {
+        id: logId,
+        actorId: validActorId,
         action,
         targetType,
         targetId,
@@ -58,7 +84,7 @@ export async function POST(request: NextRequest) {
 
     const formatted = {
       id: log.id,
-      actorId: log.actorId,
+      actorId: log.actorId || actorId || 'system',
       action: log.action,
       targetType: log.targetType as any,
       targetId: log.targetId,
