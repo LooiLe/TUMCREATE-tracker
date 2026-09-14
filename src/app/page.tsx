@@ -18,6 +18,7 @@ import {
   TIMELINE_TYPE_CONFIG,
   User,
   CalendarEvent,
+  isTumcInternalCategory,
 } from '@/types';
 import {
   CheckSquare,
@@ -105,10 +106,28 @@ export default function ActionsPage() {
   const [archiveViewMode, setArchiveViewMode] = useState<'table' | 'timeline'>('table');
   const [selectedRecordForDetail, setSelectedRecordForDetail] = useState<TimelineRecord | null>(null);
 
-  // Fetch all records for the selected archive quarter
+  // Fetch all records for the selected archive quarter (excluding events with subcategory "TUMC - Internal")
   const rawArchiveRecords = useMemo(() => {
-    return getTimelineRecords(selectedArchiveQuarter);
-  }, [getTimelineRecords, selectedArchiveQuarter]);
+    return getTimelineRecords(selectedArchiveQuarter).filter((record) => {
+      if (record.type === 'event') {
+        const cat = calendarCategories?.find(
+          (c) => c.id === (record.rawRecord as CalendarEvent)?.categoryId
+        );
+        const rawRec = record.rawRecord as any;
+        if (
+          isTumcInternalCategory(cat?.name) ||
+          isTumcInternalCategory(rawRec?.categoryId) ||
+          isTumcInternalCategory(rawRec?.subCategory) ||
+          isTumcInternalCategory(rawRec?.category) ||
+          isTumcInternalCategory(rawRec?.categoryName) ||
+          isTumcInternalCategory(record.subCategory)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [getTimelineRecords, selectedArchiveQuarter, calendarCategories]);
 
   // Archive metric counts
   const archiveStats = useMemo(() => {

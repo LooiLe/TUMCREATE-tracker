@@ -431,3 +431,17 @@ export const TIMELINE_TYPE_CONFIG: Record<
     color: '#F59E0B',
   },
 };
+
+/**
+ * Checks if a category name, ID, or subcategory matches "TUMC - Internal"
+ * (case-insensitive, normalizing Unicode dashes and multiple spaces).
+ */
+export function isTumcInternalCategory(name?: string | null): boolean {
+  if (!name) return false;
+  const normalized = name
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return normalized === 'tumc - internal' || normalized === 'tumc-internal';
+}

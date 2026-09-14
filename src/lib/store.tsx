@@ -26,6 +26,7 @@ import {
   CompletionHistoryEntry,
   TimelineRecord,
   TimelineRecordType,
+  isTumcInternalCategory,
 } from '@/types';
 import {
   INITIAL_USERS,
@@ -1109,9 +1110,22 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         });
       });
 
-    // 4. Past Events
+    // 4. Past Events (excluding internal events with subcategory "TUMC - Internal")
     calendarEvents
-      .filter((e) => new Date(e.startAt).getTime() <= Date.now())
+      .filter((e) => {
+        if (new Date(e.startAt).getTime() > Date.now()) return false;
+        const cat = calendarCategories.find((c) => c.id === e.categoryId);
+        if (
+          isTumcInternalCategory(cat?.name) ||
+          isTumcInternalCategory(e.categoryId) ||
+          isTumcInternalCategory((e as any).subCategory) ||
+          isTumcInternalCategory((e as any).category) ||
+          isTumcInternalCategory((e as any).categoryName)
+        ) {
+          return false;
+        }
+        return true;
+      })
       .forEach((e) => {
         const date = e.startAt;
         const quarter = getQuarterFromDate(date);
