@@ -30,29 +30,29 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const data: any = {};
     if (title !== undefined) data.title = title.trim();
-    if (notes !== undefined) data.notes = notes ? notes.trim() : null;
+    if (notes !== undefined) data.notes = notes && typeof notes === 'string' && notes.trim() ? notes.trim() : null;
     if (ownerId !== undefined) data.ownerId = ownerId;
     if (category !== undefined) data.category = category;
-    if (subCategory !== undefined) data.subCategory = subCategory ? subCategory.trim() : null;
+    if (subCategory !== undefined) data.subCategory = subCategory && typeof subCategory === 'string' && subCategory.trim() ? subCategory.trim() : null;
     if (workingAreaId !== undefined) data.workingAreaId = workingAreaId || null;
     if (priority !== undefined) data.priority = priority as ActionPriority;
-    if (dueDate !== undefined) data.dueDate = dueDate || null;
+    if (dueDate !== undefined) data.dueDate = dueDate && typeof dueDate === 'string' && dueDate.trim() ? dueDate.trim() : null;
 
     if (status !== undefined) {
       data.status = status as ActionStatus;
       if (status === 'completed') {
         data.completedAt = new Date();
-        if (completedBy !== undefined) data.completedBy = completedBy;
-        if (completionComment !== undefined) data.completionComment = completionComment;
-        if (completionOutput !== undefined) data.completionOutput = completionOutput;
+        if (completedBy !== undefined) data.completedBy = completedBy || null;
+        if (completionComment !== undefined) data.completionComment = completionComment && typeof completionComment === 'string' && completionComment.trim() ? completionComment.trim() : null;
+        if (completionOutput !== undefined) data.completionOutput = completionOutput && typeof completionOutput === 'string' && completionOutput.trim() ? completionOutput.trim() : null;
       } else {
         data.completedAt = null;
         data.completedBy = null;
       }
     } else {
-      if (completedBy !== undefined) data.completedBy = completedBy;
-      if (completionComment !== undefined) data.completionComment = completionComment;
-      if (completionOutput !== undefined) data.completionOutput = completionOutput;
+      if (completedBy !== undefined) data.completedBy = completedBy || null;
+      if (completionComment !== undefined) data.completionComment = completionComment && typeof completionComment === 'string' && completionComment.trim() ? completionComment.trim() : null;
+      if (completionOutput !== undefined) data.completionOutput = completionOutput && typeof completionOutput === 'string' && completionOutput.trim() ? completionOutput.trim() : null;
     }
 
     const updated = await prisma.actionItem.update({

@@ -313,11 +313,11 @@ export default function ActionsPage() {
         notes: formNotes.trim() || undefined,
         ownerId: formOwnerId,
         category: formCategory,
-        subCategory: isNonResearch ? formSubCategory : undefined,
+        subCategory: isNonResearch ? (formSubCategory || undefined) : undefined,
         workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
         priority: formPriority,
         status: formStatus,
-        dueDate: formDueDate || undefined,
+        dueDate: formDueDate.trim() || undefined,
         completionComment: formStatus === 'completed' ? (formCompletionComment.trim() || undefined) : undefined,
         completionOutput: formStatus === 'completed' ? (formCompletionOutput.trim() || undefined) : undefined,
       });
@@ -327,11 +327,11 @@ export default function ActionsPage() {
         notes: formNotes.trim() || undefined,
         ownerId: formOwnerId,
         category: formCategory,
-        subCategory: isNonResearch ? formSubCategory : undefined,
+        subCategory: isNonResearch ? (formSubCategory || undefined) : undefined,
         workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
         priority: formPriority,
         status: formStatus,
-        dueDate: formDueDate || undefined,
+        dueDate: formDueDate.trim() || undefined,
       });
     }
 
@@ -2700,9 +2700,20 @@ export default function ActionsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Due Date
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Due Date
+                    </label>
+                    {formDueDate && (
+                      <button
+                        type="button"
+                        onClick={() => setFormDueDate('')}
+                        className="text-[10px] text-zinc-400 hover:text-red-500 font-medium transition-colors cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="date"
                     value={formDueDate}

@@ -680,10 +680,19 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const apiPatch = (url: string, data: any) => {
+    // Explicit undefined values in payload objects get omitted by JSON.stringify().
+    // Convert them to null so PATCH endpoints receive the clear instructions for the database.
+    const sanitizedData =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? Object.fromEntries(
+            Object.entries(data).map(([k, v]) => [k, v === undefined ? null : v])
+          )
+        : data;
+
     fetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(sanitizedData),
     }).catch((err) => console.error(`Failed PATCH to ${url}:`, err));
   };
 
