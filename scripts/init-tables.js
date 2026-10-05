@@ -7,7 +7,7 @@ const sqlStatements = [
   `DROP TYPE IF EXISTS "UserRole", "AvailabilityStatus", "ActionPriority", "ActionStatus", "KPIStatus", "MilestoneStatus", "QuestionPriority", "QuestionStatus" CASCADE;`,
   // Enums
   `DO $$ BEGIN
-    CREATE TYPE "UserRole" AS ENUM ('pi', 'research_fellow', 'research_engineer', 'research_assistant');
+    CREATE TYPE "UserRole" AS ENUM ('pi', 'research_fellow', 'research_engineer', 'research_associate', 'research_assistant', 'intern');
   EXCEPTION
     WHEN duplicate_object THEN null;
   END $$;`,

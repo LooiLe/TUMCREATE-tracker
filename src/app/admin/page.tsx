@@ -277,6 +277,7 @@ export default function AdminPage() {
                       <option value="pi">PI</option>
                       <option value="research_fellow">Research Fellow</option>
                       <option value="research_engineer">Research Engineer</option>
+                      <option value="research_associate">Research Associate</option>
                       <option value="research_assistant">Research Assistant</option>
                     </select>
 

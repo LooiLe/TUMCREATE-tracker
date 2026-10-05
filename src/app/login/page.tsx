@@ -302,6 +302,7 @@ export default function LoginPage() {
         pi: 'Principal Investigator (PI)',
         research_fellow: 'Research Fellow',
         research_engineer: 'Research Engineer',
+        research_associate: 'Research Associate',
         research_assistant: 'Research Assistant',
       };
       const userTitle = roleDefaultTitles[signUpRole] || (signUpTitle.trim() || 'Researcher');
@@ -595,6 +596,7 @@ export default function LoginPage() {
                       <option value="pi">Principal Investigator (PI)</option>
                       <option value="research_fellow">Research Fellow</option>
                       <option value="research_engineer">Research Engineer</option>
+                      <option value="research_associate">Research Associate</option>
                       <option value="research_assistant">Research Assistant</option>
                     </select>
                   </div>

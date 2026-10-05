@@ -269,7 +269,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 The persistence layer uses PostgreSQL managed through Prisma ORM:
 
-- `User`: Team members, roles (`pi`, `research_fellow`, `research_engineer`, `research_assistant`, `intern`), availability, and alumni/resignation metadata.
+- `User`: Team members, roles (`pi`, `research_fellow`, `research_engineer`, `research_associate`, `research_assistant`, `intern`), availability, and alumni/resignation metadata.
 - `WorkingArea`: 5 research tracks with customizable ordering and active status.
 - `ActionItem`: Dual-categorized tasks with completion metadata (progress comments, outputs, and actor).
 - `ActionCompletionHistory`: Immutable audit history of action completions and reopens.

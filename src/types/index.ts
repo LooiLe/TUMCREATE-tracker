@@ -1,9 +1,10 @@
-export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'research_assistant' | 'intern';
+export type UserRole = 'pi' | 'research_fellow' | 'research_engineer' | 'research_associate' | 'research_assistant' | 'intern';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   pi: 'Principal Investigator (PI)',
   research_fellow: 'Research Fellow',
   research_engineer: 'Research Engineer',
+  research_associate: 'Research Associate',
   research_assistant: 'Research Assistant',
   intern: 'Research Intern',
 };
