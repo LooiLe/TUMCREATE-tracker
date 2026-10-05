@@ -53,7 +53,6 @@ import {
   Target,
   CalendarDays,
   Table as TableIcon,
-  LayoutGrid,
   FlaskConical,
   Briefcase,
 } from 'lucide-react';
@@ -83,7 +82,7 @@ export default function ActionsPage() {
   const [selectedWorkingAreaId, setSelectedWorkingAreaId] = useState<string>('all');
   const [selectedPriority, setSelectedPriority] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+
   const [groupBy, setGroupBy] = useState<'person' | 'area' | 'none'>('none');
   const [sortBy, setSortBy] = useState<
     'priority_desc' | 'priority_asc' | 'dueDate_asc' | 'newest' | 'title_asc'
@@ -763,24 +762,6 @@ export default function ActionsPage() {
                 )
               )}
 
-              {/* Checkpoint & Contribution Badge */}
-              {action.checkpointId && (() => {
-                const cp = milestones.flatMap((m) => m.checkpoints || []).find((c) => c.id === action.checkpointId);
-                return (
-                  <span
-                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
-                    title={`Contributes ${action.contributionPercentage ?? 0}% to checkpoint: ${cp?.name || 'Checkpoint'}`}
-                  >
-                    <Target className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
-                    <span className="truncate max-w-[130px] sm:max-w-[180px]">{cp?.name || 'Checkpoint'}</span>
-                    {action.contributionPercentage !== undefined && (
-                      <span className="font-bold text-purple-800 dark:text-purple-200 bg-purple-200/60 dark:bg-purple-900/60 px-1 rounded text-[10px]">
-                        {action.contributionPercentage}%
-                      </span>
-                    )}
-                  </span>
-                );
-              })()}
 
               {/* Owner Avatar & Name */}
               {owner && (
@@ -952,23 +933,6 @@ export default function ActionsPage() {
                           {act.title}
                         </span>
 
-                        {act.checkpointId && (() => {
-                          const cp = milestones.flatMap((m) => m.checkpoints || []).find((c) => c.id === act.checkpointId);
-                          return (
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <span
-                                title={`Contributes ${act.contributionPercentage ?? 0}% to checkpoint: ${cp?.name || 'Checkpoint'}`}
-                                className="inline-flex items-center gap-1 text-[10px] font-medium text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 rounded px-1.5 py-0.2"
-                              >
-                                <Target className="w-2.5 h-2.5 text-purple-500 shrink-0" />
-                                <span className="truncate max-w-[180px] sm:max-w-[260px]">{cp?.name || 'Checkpoint'}</span>
-                                {act.contributionPercentage !== undefined && (
-                                  <span className="font-bold text-purple-800 dark:text-purple-200">({act.contributionPercentage}%)</span>
-                                )}
-                              </span>
-                            </div>
-                          );
-                        })()}
                       </div>
                     </div>
                   </td>
@@ -1583,35 +1547,6 @@ export default function ActionsPage() {
               )}
             </div>
 
-            {/* View Mode Toggle (Table / Cards) */}
-            <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg shrink-0 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                  viewMode === 'table'
-                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
-                title="Table View (Compact & scannable)"
-              >
-                <TableIcon className="w-3.5 h-3.5" />
-                <span>Table</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`px-2.5 py-1 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                  viewMode === 'cards'
-                    ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-300 shadow-xs font-semibold'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
-                title="Cards View (Detailed)"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Cards</span>
-              </button>
-            </div>
 
             {/* Grouping Toggle */}
             <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-lg shrink-0 text-xs">
@@ -1776,7 +1711,7 @@ export default function ActionsPage() {
                 </>
               )}
             </div>
-          ) : viewMode === 'table' ? (
+          ) : (
             /* ===== TABLE VIEW (Compact & Scannable) ===== */
             groupBy === 'person' ? (
               groupedByPerson.map((grp) => {
@@ -1927,102 +1862,6 @@ export default function ActionsPage() {
                     showAreaColumn={true}
                     variant="non_research"
                   />
-                </div>
-              </div>
-            )
-          ) : (
-            /* ===== CARDS VIEW (Detailed Cards) ===== */
-            groupBy === 'person' ? (
-              /* Group By Person */
-              groupedByPerson.map((grp) => {
-                if (grp.actions.length === 0) return null;
-                const avail = AVAILABILITY_LABELS[grp.user.availabilityStatus || 'active'];
-
-                return (
-                  <div key={grp.user.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
-                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs overflow-hidden">
-                          {grp.user.avatarUrl ? (
-                            <img src={grp.user.avatarUrl} alt={grp.user.name} className="w-full h-full object-cover" />
-                          ) : (
-                            grp.user.name.charAt(0)
-                          )}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.user.name}</span>
-                            <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-md border ${avail.badgeClass}`}>
-                              {avail.label}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-zinc-400">
-                            {ROLE_LABELS[grp.user.role]} · {grp.actions.length} assigned action{grp.actions.length !== 1 ? 's' : ''}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {grp.actions.map((act) => (
-                        <ActionCard key={act.id} action={act} />
-                      ))}
-                    </div>
-                  </div>
-                );
-              })
-            ) : groupBy === 'area' ? (
-              /* Group By Area */
-              groupedByArea.map((grp) => {
-                if (grp.actions.length === 0) return null;
-
-                return (
-                  <div key={grp.area.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
-                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
-                      <div className="flex items-center gap-2">
-                        <Tag className="w-4 h-4 text-blue-600" />
-                        <span className="text-sm font-bold text-zinc-900 dark:text-white">{grp.area.name}</span>
-                        <span className="text-xs text-zinc-400">({grp.actions.length} actions)</span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {grp.actions.map((act) => (
-                        <ActionCard key={act.id} action={act} />
-                      ))}
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              /* Flat List Cards View Separated by Research & Non-Research */
-              <div className="space-y-8">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 px-1">
-                    <FlaskConical className="w-4 h-4 text-blue-600" />
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                      Research Actions ({activeResearchActions.length})
-                    </h3>
-                  </div>
-                  <div className="space-y-2.5">
-                    {sortActions(activeResearchActions).map((act) => (
-                      <ActionCard key={act.id} action={act} />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center gap-2 px-1">
-                    <Briefcase className="w-4 h-4 text-purple-600" />
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                      Non-Research Actions ({activeNonResearchActions.length})
-                    </h3>
-                  </div>
-                  <div className="space-y-2.5">
-                    {sortActions(activeNonResearchActions).map((act) => (
-                      <ActionCard key={act.id} action={act} />
-                    ))}
-                  </div>
                 </div>
               </div>
             )
