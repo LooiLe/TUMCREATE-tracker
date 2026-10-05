@@ -35,8 +35,42 @@ import {
   ExternalLink,
   Layers,
   Target,
-  UserCog
+  UserCog,
+  List
 } from 'lucide-react';
+
+const ROLE_PRIORITY_TEAM: Record<string, number> = {
+  research_fellow: 1,
+  research_engineer: 2,
+  research_associate: 3,
+  research_assistant: 4,
+  intern: 5,
+};
+
+const STATUS_PRIORITY_TEAM: Record<AvailabilityStatus, number> = {
+  sick: 1,
+  vacation: 2,
+  on_leave: 3,
+  away: 4,
+  active: 5,
+};
+
+const STATUS_PRIORITY_PI: Record<AvailabilityStatus, number> = {
+  active: 1, // Visiting Singapore
+  away: 2,   // Stationed in Germany
+  vacation: 3,
+  sick: 4,
+  on_leave: 5,
+};
+
+const ROLE_BADGE_STYLES: Record<string, string> = {
+  pi: 'bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800/60',
+  research_fellow: 'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60',
+  research_engineer: 'bg-cyan-50 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800/60',
+  research_associate: 'bg-teal-50 text-teal-700 border-teal-200/80 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800/60',
+  research_assistant: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60',
+  intern: 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+};
 
 export default function MembersPage() {
   const {
@@ -51,7 +85,7 @@ export default function MembersPage() {
     kpis
   } = useStore();
 
-  const [viewMode, setViewMode] = useState<'working_area' | 'grid'>('grid');
+  const [viewMode, setViewMode] = useState<'list' | 'working_area'>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('all');
@@ -147,9 +181,9 @@ export default function MembersPage() {
           (u.workingAreaIds ? u.workingAreaIds.includes(w.id) : u.primaryWorkingAreaId === w.id) &&
           w.name.toLowerCase().includes(q)
         ) || (
-          (u.workingAreaIds ? u.workingAreaIds.includes('general') : !u.primaryWorkingAreaId) &&
-          'general leadership cross-track'.includes(q)
-        );
+            (u.workingAreaIds ? u.workingAreaIds.includes('general') : !u.primaryWorkingAreaId) &&
+            'general leadership cross-track'.includes(q)
+          );
         if (!nameMatch && !emailMatch && !roleMatch && !noteMatch && !titleMatch && !areaMatch) return false;
       }
       return true;
@@ -173,6 +207,38 @@ export default function MembersPage() {
       return true;
     });
   }, [resignedMembers, selectedRoleFilter, searchQuery]);
+
+  // Sorted PIs: active (visiting SG) first, then away (Germany), then vacation/sick/on_leave, then alphabetical
+  const sortedPiMembers = useMemo(() => {
+    return filteredActiveMembers
+      .filter((u) => u.role === 'pi')
+      .sort((a, b) => {
+        const statusA = STATUS_PRIORITY_PI[a.availabilityStatus] || 99;
+        const statusB = STATUS_PRIORITY_PI[b.availabilityStatus] || 99;
+        if (statusA !== statusB) return statusA - statusB;
+        return a.name.localeCompare(b.name);
+      });
+  }, [filteredActiveMembers]);
+
+  // Sorted Research Team & Staff:
+  // 1. Leave/Absent priority: sick, vacation, on_leave, away first; active last
+  // 2. Role hierarchy within same status: fellow -> engineer -> associate -> assistant -> intern
+  // 3. Alphabetical by name
+  const sortedTeamMembers = useMemo(() => {
+    return filteredActiveMembers
+      .filter((u) => u.role !== 'pi')
+      .sort((a, b) => {
+        const statusA = STATUS_PRIORITY_TEAM[a.availabilityStatus] || 99;
+        const statusB = STATUS_PRIORITY_TEAM[b.availabilityStatus] || 99;
+        if (statusA !== statusB) return statusA - statusB;
+
+        const roleA = ROLE_PRIORITY_TEAM[a.role] || 99;
+        const roleB = ROLE_PRIORITY_TEAM[b.role] || 99;
+        if (roleA !== roleB) return roleA - roleB;
+
+        return a.name.localeCompare(b.name);
+      });
+  }, [filteredActiveMembers]);
 
   // Stats
   const activeCount = activeMembers.filter((u) => u.availabilityStatus === 'active').length;
@@ -309,7 +375,7 @@ export default function MembersPage() {
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-6">
       <div className="w-full max-w-[1280px] 2xl:max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6">
-        
+
         {/* Top Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
@@ -349,8 +415,8 @@ export default function MembersPage() {
                   ) : (
                     currentUser?.name?.charAt(0) || 'U'
                   )}
-                  <span 
-                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900" 
+                  <span
+                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900"
                     style={{ backgroundColor: AVAILABILITY_LABELS[currentUser.availabilityStatus]?.color || '#10B981' }}
                   />
                 </div>
@@ -480,204 +546,196 @@ export default function MembersPage() {
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
               <Users className="w-4 h-4 text-blue-600" />
-              <span>Current Team Members</span>
+              <span>Current Project Team</span>
             </h2>
             <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
               ({filteredActiveMembers.length} {filteredActiveMembers.length === 1 ? 'member' : 'members'})
             </span>
           </div>
 
-          {/* View Mode Toggle */}
+          {/* View Mode Toggle: Row List vs Grouped by Working Area */}
           <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700/80 self-start sm:self-auto">
             <button
               type="button"
-              onClick={() => setViewMode('working_area')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                viewMode === 'working_area'
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'list'
                   ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
+                }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Row List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('working_area')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'working_area'
+                  ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
             >
               <Layers className="w-3.5 h-3.5" />
               <span>Grouped by Working Area</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>All Members Grid</span>
-            </button>
           </div>
         </div>
 
-        {/* Member Card Component Renderer */}
+        {/* Member Row Component Renderer */}
         {(() => {
-          const renderMemberCard = (member: User) => {
+          const renderMemberRow = (member: User) => {
             const statusConfig = AVAILABILITY_LABELS[member.availabilityStatus] || AVAILABILITY_LABELS.active;
             const memberActions = actions.filter((a) => a.ownerId === member.id && a.status !== 'completed');
             const completedActions = actions.filter((a) => a.ownerId === member.id && a.status === 'completed');
-            const memberArea = workingAreas.find((w) => w.id === member.primaryWorkingAreaId);
-            const areaIdx = workingAreas.findIndex((w) => w.id === member.primaryWorkingAreaId);
+            const roleStyle = ROLE_BADGE_STYLES[member.role] || ROLE_BADGE_STYLES.research_fellow;
 
             return (
               <div
                 key={member.id}
-                className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+                className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 sm:px-4 sm:py-2.5 shadow-2xs hover:border-blue-400 dark:hover:border-blue-600 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-3 group"
               >
-                <div>
-                  {/* Top Row: Avatar + Name + Status */}
-                  <div className="flex items-start gap-3">
-                    <div className="relative shrink-0">
-                      <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm border border-zinc-200 dark:border-zinc-700 shadow-xs overflow-hidden">
-                        {member.avatarUrl ? (
-                          <img src={member.avatarUrl} alt={member.name} className="w-full h-full object-cover" />
-                        ) : (
-                          member.name.charAt(0)
-                        )}
-                      </div>
-                      <span
-                        className="absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white dark:ring-zinc-900"
-                        style={{ backgroundColor: statusConfig.color }}
-                        title={statusConfig.label}
-                      />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <h3 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
-                            {member.name}
-                          </h3>
-                          {member.isAdministrator && (
-                            <span className="text-[9px] bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300 font-bold px-1.5 py-0.2 rounded shrink-0">
-                              Admin
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => openEditProfileModalFor(member)}
-                          className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                          title={`Edit profile and assigned research track for ${member.name}`}
-                        >
-                          <UserCog className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      <div className="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
-                        {ROLE_LABELS[member.role]}
-                      </div>
-
-                      {member.title && (
-                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                          {member.title}
-                        </div>
+                {/* 1. Member Avatar & Name / Title / Email */}
+                <div className="flex items-center gap-3 min-w-0 lg:w-[32%] shrink-0">
+                  <div className="relative shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs border border-zinc-200 dark:border-zinc-700 shadow-xs overflow-hidden">
+                      {member.avatarUrl ? (
+                        <img src={member.avatarUrl} alt={member.name} className="w-full h-full object-cover" />
+                      ) : (
+                        member.name.charAt(0)
                       )}
                     </div>
+                    <span
+                      className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900"
+                      style={{ backgroundColor: statusConfig.color }}
+                      title={statusConfig.label}
+                    />
                   </div>
 
-                  {/* Working Area Badges (Click to open profile) */}
-                  <div className="mt-2.5 flex flex-wrap gap-1.5 items-center">
-                    {/* If assigned to general leadership */}
-                    {(member.workingAreaIds ? member.workingAreaIds.includes('general') : !member.primaryWorkingAreaId) && (
-                      <button
-                        type="button"
-                        onClick={() => openEditProfileModalFor(member)}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 px-2 py-0.5 rounded-md text-left transition-colors cursor-pointer"
-                        title="Assigned to Cross-Track / General Leadership. Click to edit research tracks."
-                      >
-                        <Layers className="w-2.5 h-2.5 text-purple-500 shrink-0" />
-                        <span>Leadership</span>
-                      </button>
-                    )}
-
-                    {/* Specific Research Tracks */}
-                    {workingAreas
-                      .filter((w) => member.workingAreaIds ? member.workingAreaIds.includes(w.id) : member.primaryWorkingAreaId === w.id)
-                      .map((area) => {
-                        const areaIdx = workingAreas.findIndex((w) => w.id === area.id);
-                        return (
-                          <button
-                            key={area.id}
-                            type="button"
-                            onClick={() => openEditProfileModalFor(member)}
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded-md truncate max-w-full text-left transition-colors cursor-pointer"
-                            title={`Assigned to Track ${areaIdx + 1}: ${area.name}. Click to change research tracks under Profile.`}
-                          >
-                            <Layers className="w-2.5 h-2.5 text-blue-500 shrink-0" />
-                            <span className="truncate">Track {areaIdx + 1}</span>
-                          </button>
-                        );
-                      })}
-                  </div>
-
-                  {/* Status Banner */}
-                  <div className="mt-3 p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-850/50 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusConfig.badgeClass}`}>
-                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusConfig.color }} />
-                        {statusConfig.label}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-xs sm:text-sm text-zinc-900 dark:text-white truncate">
+                        {member.name}
                       </span>
-
-                      <div className="flex items-center gap-1.5">
-                        {member.returnDate && (
-                          <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
-                            Returns {member.returnDate}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openStatusModalFor(member)}
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
-                          title={`Update availability status for ${member.name}`}
-                        >
-                          <Edit2 className="w-2.5 h-2.5" />
-                          <span>Update</span>
-                        </button>
-                      </div>
+                      {member.isAdministrator && (
+                        <span className="text-[9px] bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300 font-bold px-1.5 py-0.2 rounded shrink-0">
+                          Admin
+                        </span>
+                      )}
                     </div>
-
-                    {member.availabilityNote ? (
-                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-1.5 italic leading-relaxed">
-                        &ldquo;{member.availabilityNote}&rdquo;
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-zinc-400 mt-1 italic">
-                        No additional note provided.
-                      </p>
-                    )}
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                      {member.title && (
+                        <>
+                          <span className="truncate max-w-[130px] sm:max-w-[160px]">{member.title}</span>
+                          <span className="text-zinc-300 dark:text-zinc-600">•</span>
+                        </>
+                      )}
+                      <a
+                        href={`mailto:${member.email}`}
+                        className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate max-w-[140px] sm:max-w-[180px]"
+                        title={member.email}
+                      >
+                        {member.email}
+                      </a>
+                    </div>
                   </div>
                 </div>
 
-                {/* Footer: Email, Active Actions, and Departure Trigger */}
-                <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-                  <a
-                    href={`mailto:${member.email}`}
-                    className="inline-flex items-center gap-1 hover:text-blue-600 transition-colors text-[11px]"
-                  >
-                    <Mail className="w-3 h-3" />
-                    <span className="truncate max-w-[120px] sm:max-w-[140px]">{member.email}</span>
-                  </a>
+                {/* 2. Role & Assigned Research Tracks */}
+                <div className="flex items-center gap-1.5 flex-wrap lg:w-[22%] shrink-0">
+                  <span className={`text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${roleStyle}`}>
+                    {ROLE_LABELS[member.role]}
+                  </span>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300" title={`${completedActions.length} deliverables completed`}>
-                      {memberActions.length} active
+                  {/* Leadership Badge */}
+                  {(member.workingAreaIds ? member.workingAreaIds.includes('general') : !member.primaryWorkingAreaId) && (
+                    <button
+                      type="button"
+                      onClick={() => openEditProfileModalFor(member)}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 hover:bg-purple-100 dark:hover:bg-purple-900/50 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
+                      title="Cross-Track / General Leadership (Click to edit tracks)"
+                    >
+                      <Layers className="w-2.5 h-2.5 text-purple-500 shrink-0" />
+                      <span>Leadership</span>
+                    </button>
+                  )}
+
+                  {/* Track Badges */}
+                  {workingAreas
+                    .filter((w) => member.workingAreaIds ? member.workingAreaIds.includes(w.id) : member.primaryWorkingAreaId === w.id)
+                    .map((area) => {
+                      const areaIdx = workingAreas.findIndex((w) => w.id === area.id);
+                      return (
+                        <button
+                          key={area.id}
+                          type="button"
+                          onClick={() => openEditProfileModalFor(member)}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
+                          title={`Track ${areaIdx + 1}: ${area.name} (Click to edit tracks)`}
+                        >
+                          <span>Track {areaIdx + 1}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+
+                {/* 3. Availability Status + Return Date + Note */}
+                <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusConfig.badgeClass} shrink-0`}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusConfig.color }} />
+                    <span>{statusConfig.label}</span>
+                  </span>
+
+                  {member.returnDate && (
+                    <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/40 shrink-0">
+                      Returns {member.returnDate}
                     </span>
+                  )}
+
+                  {member.availabilityNote && (
+                    <span
+                      className="text-[11px] text-zinc-600 dark:text-zinc-300 italic truncate max-w-[200px] xl:max-w-[280px]"
+                      title={member.availabilityNote}
+                    >
+                      &ldquo;{member.availabilityNote}&rdquo;
+                    </span>
+                  )}
+                </div>
+
+                {/* 4. Active Tasks & Actions */}
+                <div className="flex items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-zinc-100 dark:border-zinc-800">
+                  <span
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0"
+                    title={`${completedActions.length} completed deliverables`}
+                  >
+                    {memberActions.length} active
+                  </span>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openStatusModalFor(member)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 px-2 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                      title={`Update availability status for ${member.name}`}
+                    >
+                      <Edit2 className="w-3 h-3" />
+                      <span className="hidden sm:inline">Status</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditProfileModalFor(member)}
+                      className="text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      title={`Edit profile and tracks for ${member.name}`}
+                    >
+                      <UserCog className="w-3.5 h-3.5" />
+                    </button>
 
                     <button
                       type="button"
                       onClick={() => openResignModalFor(member)}
-                      className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 px-1.5 py-0.5 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      className="text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                       title={`Record departure / mark ${member.name} as resigned`}
                     >
-                      <UserMinus className="w-2.5 h-2.5" />
-                      <span className="hidden sm:inline">Depart</span>
+                      <UserMinus className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -694,10 +752,66 @@ export default function MembersPage() {
             );
           }
 
-          if (viewMode === 'grid') {
+          if (viewMode === 'list') {
             return (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
-                {filteredActiveMembers.map((member) => renderMemberCard(member))}
+              <div className="space-y-6 mb-12">
+                {/* SECTION 1: Principal Investigators (PIs) */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-xs">
+                        <Shield className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                          <span>Principal Investigators (PIs)</span>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200/60 dark:border-purple-900/40">
+                            {sortedPiMembers.length} {sortedPiMembers.length === 1 ? 'PI' : 'PIs'}
+                          </span>
+                        </h3>
+                      </div>
+                    </div>
+                  </div>
+
+                  {sortedPiMembers.length === 0 ? (
+                    <div className="py-6 px-4 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-center text-xs text-zinc-400">
+                      No Principal Investigators match the current filter criteria.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {sortedPiMembers.map((member) => renderMemberRow(member))}
+                    </div>
+                  )}
+                </div>
+
+                {/* SECTION 2: Research Team & Staff */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center justify-center font-bold text-xs">
+                        <Users className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                          <span>Research Team & Staff</span>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-200/60 dark:border-blue-900/40">
+                            {sortedTeamMembers.length} {sortedTeamMembers.length === 1 ? 'Member' : 'Members'}
+                          </span>
+                        </h3>
+                      </div>
+                    </div>
+                  </div>
+
+                  {sortedTeamMembers.length === 0 ? (
+                    <div className="py-6 px-4 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-center text-xs text-zinc-400">
+                      No research team members match the current filter criteria.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {sortedTeamMembers.map((member) => renderMemberRow(member))}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           }
@@ -758,14 +872,14 @@ export default function MembersPage() {
                       </div>
                     </div>
 
-                    {/* Area Members Cards Grid */}
+                    {/* Area Members Rows */}
                     {areaMembers.length === 0 ? (
                       <div className="py-6 px-4 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl text-center text-xs text-zinc-400">
                         No team members currently assigned to this research working area.
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {areaMembers.map((member) => renderMemberCard(member))}
+                      <div className="space-y-2">
+                        {areaMembers.map((member) => renderMemberRow(member))}
                       </div>
                     )}
                   </div>
@@ -803,8 +917,8 @@ export default function MembersPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {unassignedMembers.map((member) => renderMemberCard(member))}
+                    <div className="space-y-2">
+                      {unassignedMembers.map((member) => renderMemberRow(member))}
                     </div>
                   </div>
                 );
@@ -1107,6 +1221,11 @@ export default function MembersPage() {
             </div>
 
             <form onSubmit={handleSaveStatus} className="space-y-4">
+              {targetMember?.role === 'pi' && (
+                <div className="p-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/50 text-[11px] text-blue-800 dark:text-blue-300">
+                  <strong>PI Presence:</strong> Select <strong>Active</strong> when visiting Singapore, or <strong>Away / Off-site</strong> when stationed in Germany.
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Select Status
@@ -1120,11 +1239,10 @@ export default function MembersPage() {
                         type="button"
                         key={st}
                         onClick={() => setStatusDraft(st)}
-                        className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition-all cursor-pointer ${
-                          isPicked
+                        className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition-all cursor-pointer ${isPicked
                             ? 'border-blue-600 bg-blue-50/50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300 shadow-xs'
                             : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                        }`}
+                          }`}
                       >
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cfg.color }} />
                         <span className="truncate">{cfg.label}</span>
@@ -1308,16 +1426,15 @@ export default function MembersPage() {
                     {/* General Leadership Option */}
                     <div
                       onClick={() => toggleProfileAreaDraft('general')}
-                      className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
-                        profileAreaIdsDraft.includes('general')
+                      className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${profileAreaIdsDraft.includes('general')
                           ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200 font-semibold'
                           : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                        }`}
                     >
                       <input
                         type="checkbox"
                         checked={profileAreaIdsDraft.includes('general')}
-                        onChange={() => {}}
+                        onChange={() => { }}
                         className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 pointer-events-none"
                       />
                       <div className="flex-1 min-w-0">
@@ -1340,16 +1457,15 @@ export default function MembersPage() {
                         <div
                           key={w.id}
                           onClick={() => toggleProfileAreaDraft(w.id)}
-                          className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
-                            isChecked
+                          className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${isChecked
                               ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-semibold'
                               : 'bg-white dark:bg-zinc-850 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
+                            }`}
                         >
                           <input
                             type="checkbox"
                             checked={isChecked}
-                            onChange={() => {}}
+                            onChange={() => { }}
                             className="mt-0.5 rounded text-blue-600 focus:ring-blue-500 pointer-events-none"
                           />
                           <div className="flex-1 min-w-0">
