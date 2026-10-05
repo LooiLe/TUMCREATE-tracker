@@ -145,6 +145,9 @@ model ActionItem {
   completedBy   String?        @map("completed_by")
   completionComment String?    @map("completion_comment")
   completionOutput  String?    @map("completion_output")
+  checkpointId      String?        @map("checkpoint_id")
+  milestoneId       String?        @map("milestone_id")
+  contributionPercentage Int?      @map("contribution_percentage")
 
   // Relationships
   owner         User           @relation("ActionOwner", fields: [ownerId], references: [id], onDelete: Restrict)

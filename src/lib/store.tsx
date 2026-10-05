@@ -72,6 +72,9 @@ interface StoreContextType {
     priority: ActionPriority;
     status?: ActionStatus;
     dueDate?: string;
+    checkpointId?: string;
+    milestoneId?: string;
+    contributionPercentage?: number;
   }) => ActionItem;
   updateAction: (id: string, partial: Partial<ActionItem>) => void;
   completeAction: (id: string, comment?: string, output?: string) => void;
@@ -79,6 +82,12 @@ interface StoreContextType {
   toggleActionComplete: (id: string) => void;
   deleteAction: (id: string) => void;
   completionHistory: CompletionHistoryEntry[];
+  getCheckpointActionProgress: (checkpointId: string) => {
+    totalAllocated: number;
+    completedPercentage: number;
+    progressPercentage: number;
+    linkedActions: ActionItem[];
+  };
 
   getTimelineRecords: (quarter?: string) => TimelineRecord[];
   getTimelineQuarters: () => string[];
@@ -860,6 +869,9 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     priority: ActionPriority;
     status?: ActionStatus;
     dueDate?: string;
+    checkpointId?: string;
+    milestoneId?: string;
+    contributionPercentage?: number;
   }) => {
     const isNonResearch = data.category === 'non_research';
     const newAction: ActionItem = {
@@ -873,6 +885,9 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       priority: data.priority,
       status: data.status || 'todo',
       dueDate: data.dueDate,
+      checkpointId: data.checkpointId,
+      milestoneId: data.milestoneId,
+      contributionPercentage: data.contributionPercentage,
       createdBy: currentUser?.id || 'system',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -1460,15 +1475,69 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         status: target.status,
       };
     }
-    const completed = cps.filter((c) => c.isCompleted).length;
-    const percentage = Math.round((completed / cps.length) * 100);
+
+    let totalCpPercentage = 0;
+    let completedCount = 0;
+
+    cps.forEach((cp) => {
+      const linked = actions.filter((a) => a.checkpointId === cp.id);
+      let cpProgress = 0;
+      if (cp.isCompleted) {
+        cpProgress = 100;
+      } else if (linked.length > 0) {
+        const completedPct = linked
+          .filter((a) => a.status === 'completed')
+          .reduce((sum, a) => sum + (Number(a.contributionPercentage) || 0), 0);
+        cpProgress = Math.min(100, completedPct);
+      } else {
+        cpProgress = 0;
+      }
+
+      totalCpPercentage += cpProgress;
+      if (cpProgress === 100) {
+        completedCount++;
+      }
+    });
+
+    const percentage = Math.round(totalCpPercentage / cps.length);
     let status: MilestoneStatus = target.status;
     if (percentage === 100) {
       status = 'completed';
-    } else if (completed > 0) {
+    } else if (percentage > 0) {
       status = 'in_progress';
     }
-    return { percentage, totalCheckpoints: cps.length, completedCheckpoints: completed, status };
+    return { percentage, totalCheckpoints: cps.length, completedCheckpoints: completedCount, status };
+  };
+
+  const getCheckpointActionProgress = (checkpointId: string) => {
+    const linkedActions = actions.filter((a) => a.checkpointId === checkpointId);
+    const totalAllocated = linkedActions.reduce(
+      (sum, a) => sum + (Number(a.contributionPercentage) || 0),
+      0
+    );
+    const completedPercentage = linkedActions
+      .filter((a) => a.status === 'completed')
+      .reduce((sum, a) => sum + (Number(a.contributionPercentage) || 0), 0);
+
+    const cp = milestones
+      .flatMap((m) => m.checkpoints || [])
+      .find((c) => c.id === checkpointId);
+
+    let progressPercentage = 0;
+    if (cp?.isCompleted) {
+      progressPercentage = 100;
+    } else if (linkedActions.length > 0) {
+      progressPercentage = Math.min(100, completedPercentage);
+    } else {
+      progressPercentage = 0;
+    }
+
+    return {
+      totalAllocated,
+      completedPercentage,
+      progressPercentage,
+      linkedActions,
+    };
   };
 
   const getKPIProgress = (kpiId: string) => {
@@ -1871,6 +1940,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         toggleActionComplete,
         deleteAction,
         completionHistory,
+        getCheckpointActionProgress,
 
         getTimelineRecords,
         getTimelineQuarters,

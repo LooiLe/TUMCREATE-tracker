@@ -161,6 +161,9 @@ export async function GET() {
       completedBy: a.completedBy || undefined,
       completionComment: a.completionComment || undefined,
       completionOutput: a.completionOutput || undefined,
+      checkpointId: (a as any).checkpointId || undefined,
+      milestoneId: (a as any).milestoneId || undefined,
+      contributionPercentage: (a as any).contributionPercentage ?? undefined,
     }));
 
     const kpis = dbKpis.map((k) => ({

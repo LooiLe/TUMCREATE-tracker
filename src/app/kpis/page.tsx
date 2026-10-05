@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useStore } from '@/lib/store';
 import {
   KPI,
@@ -11,7 +11,15 @@ import {
   MilestoneStatus,
   KPI_STATUS_CONFIG,
   MILESTONE_STATUS_CONFIG,
-  ROLE_LABELS
+  ROLE_LABELS,
+  ACTION_STATUS_CONFIG,
+  ActionItem,
+  PRIORITY_CONFIG,
+  ActionPriority,
+  ActionStatus,
+  ActionCategory,
+  NonResearchSubCategory,
+  NON_RESEARCH_SUBCATEGORY_CONFIG,
 } from '@/types';
 import {
   Target,
@@ -28,6 +36,7 @@ import {
   Trash2,
   Sparkles,
   Award,
+  CheckSquare,
   CheckSquare2,
   Clock,
   ArrowRight,
@@ -35,7 +44,17 @@ import {
   Search,
   GripVertical,
   ChevronUp,
+  X,
+  ExternalLink,
+  RotateCcw,
+  AlertOctagon,
+  ArrowUp,
+  Minus,
+  ArrowDown,
+  FlaskConical,
+  Briefcase,
 } from 'lucide-react';
+import Link from 'next/link';
 
 export default function KPIsPage() {
   const {
@@ -44,6 +63,12 @@ export default function KPIsPage() {
     workingAreas,
     users,
     currentUser,
+    actions,
+    updateAction,
+    deleteAction,
+    completeAction,
+    reopenAction,
+    getCheckpointActionProgress,
     createWorkingArea,
     updateWorkingArea,
     deleteWorkingArea,
@@ -123,6 +148,221 @@ export default function KPIsPage() {
       ...prev,
       [kpiId]: prev[kpiId] === undefined ? false : !prev[kpiId],
     }));
+  };
+
+  // Expanded Checkpoint Actions Drawer State
+  const [expandedCpActions, setExpandedCpActions] = useState<Record<string, boolean>>({});
+
+  const toggleCpActions = (cpId: string) => {
+    setExpandedCpActions((prev) => ({
+      ...prev,
+      [cpId]: !prev[cpId],
+    }));
+  };
+
+  // Priority and status badge renderers (matching Actions page)
+  const renderPriorityBadge = (priority?: ActionPriority) => {
+    if (!priority) return null;
+    const config = PRIORITY_CONFIG[priority];
+    if (!config) return null;
+    return (
+      <span
+        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${config.badgeClass}`}
+      >
+        {priority === 'urgent' && <AlertOctagon className="w-3 h-3 text-red-500" />}
+        {priority === 'high' && <ArrowUp className="w-3 h-3 text-orange-500" />}
+        {priority === 'medium' && <Minus className="w-3 h-3 text-blue-500" />}
+        {priority === 'low' && <ArrowDown className="w-3 h-3 text-zinc-400" />}
+        <span>{config.label}</span>
+      </span>
+    );
+  };
+
+  const renderStatusBadge = (status: ActionStatus) => {
+    const config = ACTION_STATUS_CONFIG[status];
+    return (
+      <span
+        className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${config.badgeClass}`}
+      >
+        {status === 'completed' && <CheckCircle2 className="w-3 h-3 text-emerald-500" />}
+        {status === 'in_progress' && <Clock className="w-3 h-3 text-blue-500" />}
+        {status === 'blocked' && <AlertTriangle className="w-3 h-3 text-rose-500" />}
+        {status === 'todo' && <Clock className="w-3 h-3 text-zinc-400" />}
+        <span>{config.label}</span>
+      </span>
+    );
+  };
+
+  const isOverdue = (dueDate?: string) => {
+    if (!dueDate) return false;
+    const today = new Date().toISOString().split('T')[0];
+    return dueDate < today;
+  };
+
+  const isPIOrAdmin = currentUser?.role === 'pi' || currentUser?.isAdministrator;
+
+  // Completion Modal State
+  const [completingAction, setCompletingAction] = useState<ActionItem | null>(null);
+  const [completionNote, setCompletionNote] = useState('');
+  const [completionOutput, setCompletionOutput] = useState('');
+
+  // Action Detail Modal State
+  const [selectedActionForDetail, setSelectedActionForDetail] = useState<ActionItem | null>(null);
+
+  // Action Deletion Confirmation Modal State
+  const [actionToDelete, setActionToDelete] = useState<ActionItem | null>(null);
+
+  // Edit Action Modal State
+  const [isEditActionModalOpen, setIsEditActionModalOpen] = useState(false);
+  const [editingAction, setEditingAction] = useState<ActionItem | null>(null);
+
+  // Action Form State (matching Actions page)
+  const [formTitle, setFormTitle] = useState('');
+  const [formNotes, setFormNotes] = useState('');
+  const [formOwnerId, setFormOwnerId] = useState(currentUser?.id || '');
+  const [formCategory, setFormCategory] = useState<ActionCategory>('research');
+  const [formSubCategory, setFormSubCategory] = useState<NonResearchSubCategory>('General');
+  const [formWorkingAreaId, setFormWorkingAreaId] = useState(workingAreas[0]?.id || 'wa_1');
+  const [formPriority, setFormPriority] = useState<ActionPriority>('medium');
+  const [formStatus, setFormStatus] = useState<ActionStatus>('todo');
+  const [formDueDate, setFormDueDate] = useState('');
+  const [formCompletionComment, setFormCompletionComment] = useState('');
+  const [formCompletionOutput, setFormCompletionOutput] = useState('');
+  const [formMilestoneId, setFormMilestoneId] = useState('');
+  const [formCheckpointId, setFormCheckpointId] = useState('');
+  const [formContributionPercentage, setFormContributionPercentage] = useState<number | ''>('');
+
+  // Open Edit Modal (Supports active and completed actions)
+  const handleOpenEditModal = (action: ActionItem) => {
+    if (!isPIOrAdmin && action.ownerId !== currentUser?.id) {
+      alert('You can only edit actions assigned to you.');
+      return;
+    }
+    setFormTitle(action.title);
+    setFormNotes(action.notes || '');
+    setFormOwnerId(action.ownerId);
+    setFormCategory(action.category || 'research');
+    setFormSubCategory(action.subCategory || 'General');
+    setFormWorkingAreaId(action.workingAreaId || workingAreas[0]?.id || 'wa_1');
+    setFormPriority(action.priority);
+    setFormStatus(action.status);
+    setFormDueDate(action.dueDate || '');
+    setFormCompletionComment(action.completionComment || '');
+    setFormCompletionOutput(action.completionOutput || '');
+
+    let initialMilestoneId = action.milestoneId || '';
+    if (!initialMilestoneId && action.checkpointId) {
+      const parentMs = milestones.find((m) =>
+        m.checkpoints?.some((cp) => cp.id === action.checkpointId)
+      );
+      if (parentMs) {
+        initialMilestoneId = parentMs.id;
+      }
+    }
+    setFormMilestoneId(initialMilestoneId);
+    setFormCheckpointId(action.checkpointId || '');
+    setFormContributionPercentage(action.contributionPercentage !== undefined ? action.contributionPercentage : '');
+
+    setEditingAction(action);
+    setIsEditActionModalOpen(true);
+  };
+
+  // Checkpoint assignment helpers (Filtered strictly by selected Working Area)
+  const availableMilestonesForAction = useMemo(() => {
+    if (!formWorkingAreaId) return [];
+    return milestones.filter(
+      (m) => m.workingAreaId === formWorkingAreaId || m.kpiId === formWorkingAreaId
+    );
+  }, [milestones, formWorkingAreaId]);
+
+  const selectedMilestoneObjForAction = useMemo(() => {
+    return availableMilestonesForAction.find((m) => m.id === formMilestoneId);
+  }, [availableMilestonesForAction, formMilestoneId]);
+
+  const availableCheckpointsForAction = useMemo(() => {
+    return selectedMilestoneObjForAction?.checkpoints || [];
+  }, [selectedMilestoneObjForAction]);
+
+  const checkpointAllocationStats = useMemo(() => {
+    if (!formCheckpointId) return null;
+    const otherActions = actions.filter(
+      (a) => a.checkpointId === formCheckpointId && (!editingAction || a.id !== editingAction.id)
+    );
+    const otherTotal = otherActions.reduce((sum, a) => sum + (Number(a.contributionPercentage) || 0), 0);
+    const currentVal = Number(formContributionPercentage) || 0;
+    const grandTotal = otherTotal + currentVal;
+    return {
+      otherTotal,
+      otherActionsCount: otherActions.length,
+      grandTotal,
+      isExceeded: grandTotal > 100,
+    };
+  }, [actions, formCheckpointId, formContributionPercentage, editingAction]);
+
+  const handleSaveAction = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formTitle.trim()) {
+      alert('Please enter an action title');
+      return;
+    }
+    if (!editingAction) return;
+
+    const isNonResearch = formCategory === 'non_research';
+    const numPercent =
+      formContributionPercentage === ''
+        ? undefined
+        : Math.min(100, Math.max(1, Number(formContributionPercentage)));
+
+    updateAction(editingAction.id, {
+      title: formTitle.trim(),
+      notes: formNotes.trim() || undefined,
+      ownerId: formOwnerId,
+      category: formCategory,
+      subCategory: isNonResearch ? formSubCategory : undefined,
+      workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
+      priority: formPriority,
+      status: formStatus,
+      dueDate: formDueDate || undefined,
+      checkpointId: formCheckpointId || undefined,
+      milestoneId: formMilestoneId || undefined,
+      contributionPercentage: numPercent,
+      completionComment: formStatus === 'completed' ? formCompletionComment.trim() || undefined : undefined,
+      completionOutput: formStatus === 'completed' ? formCompletionOutput.trim() || undefined : undefined,
+    });
+
+    setIsEditActionModalOpen(false);
+    setEditingAction(null);
+  };
+
+  const handleInitiateCompletion = (action: ActionItem) => {
+    if (action.status === 'completed') {
+      if (isPIOrAdmin || action.ownerId === currentUser?.id) {
+        reopenAction(action.id);
+      } else {
+        alert('Only the action owner, PI, or an administrator can reopen this action.');
+      }
+      return;
+    }
+    if (action.ownerId !== currentUser?.id && !isPIOrAdmin) {
+      const ownerName = users.find((u) => u.id === action.ownerId)?.name || 'the assigned member';
+      alert(`Only ${ownerName} (the assigned owner) can mark this action as completed.`);
+      return;
+    }
+    setCompletingAction(action);
+    setCompletionNote('');
+    setCompletionOutput('');
+  };
+
+  const handleConfirmCompletion = (withNote: boolean) => {
+    if (!completingAction) return;
+    if (withNote) {
+      completeAction(completingAction.id, completionNote, completionOutput);
+    } else {
+      completeAction(completingAction.id);
+    }
+    setCompletingAction(null);
+    setCompletionNote('');
+    setCompletionOutput('');
   };
 
   // Working Area Modal open
@@ -813,7 +1053,7 @@ export default function KPIsPage() {
                                       <span>Milestone Checkpoints ({checkpoints.length})</span>
                                     </span>
                                     <span className="text-[10px] text-zinc-400">
-                                      Toggle checkbox to update KPI progress
+                                      Progress updates dynamically from contributing actions or manual toggle
                                     </span>
                                   </div>
 
@@ -823,147 +1063,322 @@ export default function KPIsPage() {
                                       No checkpoints added yet. Add a checkpoint below to begin tracking verifiable steps.
                                     </div>
                                   ) : (
-                                    <div className="space-y-1.5">
+                                    <div className="space-y-2">
                                       {checkpoints.map((cp, cpIdx) => {
                                         const isCpDragging = draggingCpId === cp.id;
                                         const isCpDragOver = dragOverCpId === cp.id;
+                                        const progress = getCheckpointActionProgress(cp.id);
+                                        const isManuallyCompleted = cp.isCompleted;
+                                        const effectiveProgress = isManuallyCompleted ? 100 : progress.progressPercentage;
+                                        const isFullyDone = effectiveProgress === 100;
+                                        const isCpExpanded = !!expandedCpActions[cp.id];
+                                        const hasLinkedActions = progress.linkedActions.length > 0;
 
                                         return (
-                                          <div
-                                            key={cp.id}
-                                            draggable={true}
-                                            onDragStart={(e) => {
-                                              e.stopPropagation();
-                                              setDraggingCpId(cp.id);
-                                              e.dataTransfer.setData('text/plain', cp.id);
-                                              e.dataTransfer.effectAllowed = 'move';
-                                            }}
-                                            onDragOver={(e) => {
-                                              e.preventDefault();
-                                              e.stopPropagation();
-                                              e.dataTransfer.dropEffect = 'move';
-                                              if (dragOverCpId !== cp.id) setDragOverCpId(cp.id);
-                                            }}
-                                            onDragLeave={(e) => {
-                                              e.stopPropagation();
-                                              if (dragOverCpId === cp.id) setDragOverCpId(null);
-                                            }}
-                                            onDrop={(e) => {
-                                              e.preventDefault();
-                                              e.stopPropagation();
-                                              if (draggingCpId && draggingCpId !== cp.id) {
-                                                reorderMilestoneCheckpoint(kpiItem.id, draggingCpId, cp.id);
-                                              }
-                                              setDraggingCpId(null);
-                                              setDragOverCpId(null);
-                                            }}
-                                            onDragEnd={(e) => {
-                                              e.stopPropagation();
-                                              setDraggingCpId(null);
-                                              setDragOverCpId(null);
-                                            }}
-                                            className={`flex items-center justify-between gap-2.5 p-2 rounded-lg border transition-all text-xs ${
-                                              isCpDragging ? 'opacity-40 border-dashed border-purple-400 dark:border-purple-500 scale-[0.99]' : ''
-                                            } ${
-                                              isCpDragOver ? 'ring-2 ring-purple-500 ring-offset-1 dark:ring-offset-zinc-900 border-purple-400' : ''
-                                            } ${
-                                              cp.isCompleted
-                                                ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-900/40 text-zinc-600 dark:text-zinc-400'
-                                                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 shadow-2xs'
-                                            }`}
-                                          >
-                                            <div className="flex items-center gap-2 flex-1 min-w-0">
-                                              {/* Drag Handle & Reorder Controls for Checkpoint */}
-                                              <div className="flex items-center gap-0.5 text-zinc-400 shrink-0">
-                                                <div
-                                                  className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-grab active:cursor-grabbing rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                                                  title="Drag to reorder checkpoint"
+                                          <div key={cp.id} className="space-y-1.5">
+                                            <div
+                                              draggable={true}
+                                              onDragStart={(e) => {
+                                                e.stopPropagation();
+                                                setDraggingCpId(cp.id);
+                                                e.dataTransfer.setData('text/plain', cp.id);
+                                                e.dataTransfer.effectAllowed = 'move';
+                                              }}
+                                              onDragOver={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                e.dataTransfer.dropEffect = 'move';
+                                                if (dragOverCpId !== cp.id) setDragOverCpId(cp.id);
+                                              }}
+                                              onDragLeave={(e) => {
+                                                e.stopPropagation();
+                                                if (dragOverCpId === cp.id) setDragOverCpId(null);
+                                              }}
+                                              onDrop={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                if (draggingCpId && draggingCpId !== cp.id) {
+                                                  reorderMilestoneCheckpoint(kpiItem.id, draggingCpId, cp.id);
+                                                }
+                                                setDraggingCpId(null);
+                                                setDragOverCpId(null);
+                                              }}
+                                              onDragEnd={(e) => {
+                                                e.stopPropagation();
+                                                setDraggingCpId(null);
+                                                setDragOverCpId(null);
+                                              }}
+                                              className={`flex items-center justify-between gap-2.5 p-2 rounded-lg border transition-all text-xs ${
+                                                isCpDragging ? 'opacity-40 border-dashed border-purple-400 dark:border-purple-500 scale-[0.99]' : ''
+                                              } ${
+                                                isCpDragOver ? 'ring-2 ring-purple-500 ring-offset-1 dark:ring-offset-zinc-900 border-purple-400' : ''
+                                              } ${
+                                                isFullyDone
+                                                  ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-900/40 text-zinc-600 dark:text-zinc-400'
+                                                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 shadow-2xs'
+                                              }`}
+                                            >
+                                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                                {/* Drag Handle & Reorder Controls for Checkpoint */}
+                                                <div className="flex items-center gap-0.5 text-zinc-400 shrink-0">
+                                                  <div
+                                                    className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-grab active:cursor-grabbing rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                                    title="Drag to reorder checkpoint"
+                                                  >
+                                                    <GripVertical className="w-3.5 h-3.5" />
+                                                  </div>
+                                                  <div className="flex flex-col -space-y-1">
+                                                    <button
+                                                      type="button"
+                                                      disabled={cpIdx === 0}
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        moveMilestoneCheckpoint(kpiItem.id, cp.id, 'up');
+                                                      }}
+                                                      title="Move Checkpoint Up"
+                                                      className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
+                                                    >
+                                                      <ChevronUp className="w-3 h-3" />
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      disabled={cpIdx === checkpoints.length - 1}
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        moveMilestoneCheckpoint(kpiItem.id, cp.id, 'down');
+                                                      }}
+                                                      title="Move Checkpoint Down"
+                                                      className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
+                                                    >
+                                                      <ChevronDown className="w-3 h-3" />
+                                                    </button>
+                                                  </div>
+                                                </div>
+
+                                                {/* Toggle Checkbox */}
+                                                <button
+                                                  onClick={() => toggleMilestoneCheckpoint(kpiItem.id, cp.id)}
+                                                  title={isFullyDone ? 'Mark incomplete' : 'Mark checkpoint complete'}
+                                                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                                                    isFullyDone
+                                                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                                                      : 'border-zinc-300 dark:border-zinc-600 hover:border-emerald-500 bg-white dark:bg-zinc-800'
+                                                  }`}
                                                 >
-                                                  <GripVertical className="w-3.5 h-3.5" />
-                                                </div>
-                                                <div className="flex flex-col -space-y-1">
-                                                  <button
-                                                    type="button"
-                                                    disabled={cpIdx === 0}
-                                                    onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      moveMilestoneCheckpoint(kpiItem.id, cp.id, 'up');
-                                                    }}
-                                                    title="Move Checkpoint Up"
-                                                    className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
-                                                  >
-                                                    <ChevronUp className="w-3 h-3" />
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    disabled={cpIdx === checkpoints.length - 1}
-                                                    onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      moveMilestoneCheckpoint(kpiItem.id, cp.id, 'down');
-                                                    }}
-                                                    title="Move Checkpoint Down"
-                                                    className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 disabled:opacity-20 disabled:cursor-not-allowed rounded cursor-pointer"
-                                                  >
-                                                    <ChevronDown className="w-3 h-3" />
-                                                  </button>
-                                                </div>
+                                                  {isFullyDone && <CheckCircle2 className="w-3 h-3 fill-current" />}
+                                                </button>
+
+                                                <span
+                                                  className={`truncate ${
+                                                    isFullyDone ? 'line-through text-zinc-400 dark:text-zinc-500 font-normal' : 'font-medium'
+                                                  }`}
+                                                >
+                                                  {cp.name}
+                                                </span>
                                               </div>
 
-                                              {/* Toggle Checkbox */}
-                                              <button
-                                                onClick={() => toggleMilestoneCheckpoint(kpiItem.id, cp.id)}
-                                                title={cp.isCompleted ? 'Mark incomplete' : 'Mark checkpoint complete'}
-                                                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                                                  cp.isCompleted
-                                                    ? 'bg-emerald-600 border-emerald-600 text-white'
-                                                    : 'border-zinc-300 dark:border-zinc-600 hover:border-emerald-500 bg-white dark:bg-zinc-800'
-                                                }`}
-                                              >
-                                                {cp.isCompleted && <CheckCircle2 className="w-3 h-3 fill-current" />}
-                                              </button>
+                                              <div className="flex items-center gap-2 shrink-0">
+                                                {/* Unified Checkpoint Progress Pill (clickable when linked actions exist) */}
+                                                {hasLinkedActions ? (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => toggleCpActions(cp.id)}
+                                                    title={`${progress.linkedActions.length} action(s) linked (${progress.completedPercentage}% of ${progress.totalAllocated}% completed). Click to ${isCpExpanded ? 'hide' : 'view'} contributing actions.`}
+                                                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs transition-all cursor-pointer ${
+                                                      isCpExpanded
+                                                        ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-700/80 text-purple-900 dark:text-purple-200 shadow-2xs'
+                                                        : 'bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 border-zinc-200 dark:border-zinc-700/60 text-zinc-700 dark:text-zinc-300'
+                                                    }`}
+                                                  >
+                                                    <div className="w-12 h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
+                                                      <div
+                                                        className={`h-full transition-all duration-300 rounded-full ${
+                                                          isFullyDone
+                                                            ? 'bg-emerald-500'
+                                                            : effectiveProgress > 0
+                                                            ? 'bg-blue-600 dark:bg-blue-500'
+                                                            : 'bg-transparent'
+                                                        }`}
+                                                        style={{ width: `${effectiveProgress}%` }}
+                                                      />
+                                                    </div>
+                                                    <span
+                                                      className={`text-[11px] font-bold ${
+                                                        isFullyDone
+                                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                                          : effectiveProgress > 0
+                                                          ? 'text-blue-600 dark:text-blue-400'
+                                                          : 'text-zinc-400 dark:text-zinc-500'
+                                                      }`}
+                                                    >
+                                                      {effectiveProgress}%
+                                                    </span>
+                                                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium flex items-center gap-0.5 ml-0.5">
+                                                      <span>({progress.linkedActions.length})</span>
+                                                      {isCpExpanded ? (
+                                                        <ChevronUp className="w-2.5 h-2.5 text-zinc-500 dark:text-zinc-400" />
+                                                      ) : (
+                                                        <ChevronDown className="w-2.5 h-2.5 text-zinc-400 dark:text-zinc-500" />
+                                                      )}
+                                                    </span>
+                                                  </button>
+                                                ) : (
+                                                  <div
+                                                    className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60"
+                                                    title={
+                                                      isManuallyCompleted
+                                                        ? 'Checkpoint marked manually complete (100%)'
+                                                        : 'Checkpoint incomplete (0%) - link actions or toggle checkbox'
+                                                    }
+                                                  >
+                                                    <div className="w-12 h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden">
+                                                      <div
+                                                        className={`h-full transition-all duration-300 rounded-full ${
+                                                          isFullyDone
+                                                            ? 'bg-emerald-500'
+                                                            : effectiveProgress > 0
+                                                            ? 'bg-blue-600 dark:bg-blue-500'
+                                                            : 'bg-transparent'
+                                                        }`}
+                                                        style={{ width: `${effectiveProgress}%` }}
+                                                      />
+                                                    </div>
+                                                    <span
+                                                      className={`text-[11px] font-bold ${
+                                                        isFullyDone
+                                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                                          : effectiveProgress > 0
+                                                          ? 'text-blue-600 dark:text-blue-400'
+                                                          : 'text-zinc-400 dark:text-zinc-500'
+                                                      }`}
+                                                    >
+                                                      {effectiveProgress}%
+                                                    </span>
+                                                  </div>
+                                                )}
 
-                                              <span
-                                                className={`truncate ${
-                                                  cp.isCompleted ? 'line-through text-zinc-400 dark:text-zinc-500 font-normal' : 'font-medium'
-                                                }`}
-                                              >
-                                                {cp.name}
-                                              </span>
+                                                {cp.targetDate && (
+                                                  <span className="text-[10px] text-zinc-400 flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
+                                                    <Calendar className="w-2.5 h-2.5" />
+                                                    <span>{cp.targetDate}</span>
+                                                  </span>
+                                                )}
+                                                {cp.isCompleted && cp.completedAt && (
+                                                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                                    Done {new Date(cp.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                  </span>
+                                                )}
+                                                <button
+                                                  onClick={() => handleOpenCheckpointModal(kpiItem.id, cp)}
+                                                  title="Edit checkpoint"
+                                                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded transition-colors cursor-pointer"
+                                                >
+                                                  <Edit2 className="w-3 h-3" />
+                                                </button>
+                                                <button
+                                                  onClick={() =>
+                                                    setCheckpointToDelete({
+                                                      kpiId: kpiItem.id,
+                                                      checkpoint: cp,
+                                                      kpiTitle: kpiItem.name,
+                                                    })
+                                                  }
+                                                  title="Delete checkpoint"
+                                                  className="text-zinc-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer"
+                                                >
+                                                  <Trash2 className="w-3 h-3" />
+                                                </button>
+                                              </div>
                                             </div>
 
-                                            <div className="flex items-center gap-2 shrink-0">
-                                              {cp.targetDate && (
-                                                <span className="text-[10px] text-zinc-400 flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
-                                                  <Calendar className="w-2.5 h-2.5" />
-                                                  <span>{cp.targetDate}</span>
-                                                </span>
-                                              )}
-                                              {cp.isCompleted && cp.completedAt && (
-                                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                                                  Done {new Date(cp.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                                </span>
-                                              )}
-                                              <button
-                                                onClick={() => handleOpenCheckpointModal(kpiItem.id, cp)}
-                                                title="Edit checkpoint"
-                                                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 rounded transition-colors cursor-pointer"
-                                              >
-                                                <Edit2 className="w-3 h-3" />
-                                              </button>
-                                              <button
-                                                onClick={() =>
-                                                  setCheckpointToDelete({
-                                                    kpiId: kpiItem.id,
-                                                    checkpoint: cp,
-                                                    kpiTitle: kpiItem.name,
-                                                  })
-                                                }
-                                                title="Delete checkpoint"
-                                                className="text-zinc-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer"
-                                              >
-                                                <Trash2 className="w-3 h-3" />
-                                              </button>
-                                            </div>
+                                            {/* Contributing Actions Drawer */}
+                                            {isCpExpanded && hasLinkedActions && (
+                                              <div className="ml-6 pl-3 border-l-2 border-purple-300 dark:border-purple-800 space-y-1.5 py-1">
+                                                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 px-1">
+                                                  <span className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                                                    <ListTodo className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                                                    <span>Actions Contributing to this Checkpoint ({progress.linkedActions.length})</span>
+                                                  </span>
+                                                  <span className="text-[10px] text-zinc-400">
+                                                    Weight: <span className="font-bold text-zinc-600 dark:text-zinc-300">{progress.completedPercentage}%</span> / {progress.totalAllocated}% completed
+                                                  </span>
+                                                </div>
+
+                                                <div className="space-y-1">
+                                                  {progress.linkedActions.map((act) => {
+                                                    const actOwner = users.find((u) => u.id === act.ownerId);
+                                                    const actStatus = ACTION_STATUS_CONFIG[act.status] || ACTION_STATUS_CONFIG.todo;
+                                                    const isActDone = act.status === 'completed';
+
+                                                    return (
+                                                      <div
+                                                        key={act.id}
+                                                        onClick={() => {
+                                                          setSelectedActionForDetail(act);
+                                                        }}
+                                                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer hover:shadow-2xs ${
+                                                          isActDone
+                                                            ? 'bg-emerald-50/50 hover:bg-emerald-100/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-900/30 border-emerald-200/60 dark:border-emerald-900/40 text-zinc-700 dark:text-zinc-300'
+                                                            : 'bg-white hover:bg-zinc-50 dark:bg-zinc-900 dark:hover:bg-zinc-850 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200'
+                                                        }`}
+                                                        title={`Click to view & edit "${act.title}"`}
+                                                      >
+                                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                          {isActDone ? (
+                                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                                          ) : (
+                                                            <div className="w-3.5 h-3.5 rounded-full border border-zinc-300 dark:border-zinc-600 shrink-0 flex items-center justify-center">
+                                                              <div className="w-1.5 h-1.5 rounded-full bg-transparent" />
+                                                            </div>
+                                                          )}
+                                                          <span className="font-medium hover:underline hover:text-purple-600 dark:hover:text-purple-400 truncate">
+                                                            {act.title}
+                                                          </span>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-2 shrink-0">
+                                                          {/* Contribution % Weight pill */}
+                                                          <span
+                                                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                                              isActDone
+                                                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                                                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                                                            }`}
+                                                            title={
+                                                              isActDone
+                                                                ? `Contributes ${act.contributionPercentage || 0}% (completed & added to checkpoint)`
+                                                                : `Will contribute ${act.contributionPercentage || 0}% once completed`
+                                                            }
+                                                          >
+                                                            +{act.contributionPercentage || 0}% {isActDone ? 'applied' : 'pending'}
+                                                          </span>
+
+                                                          {/* Owner */}
+                                                          {actOwner && (
+                                                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
+                                                              <UserIcon className="w-2.5 h-2.5" />
+                                                              <span className="truncate max-w-[80px]">{actOwner.name}</span>
+                                                            </span>
+                                                          )}
+
+                                                          {/* Status pill */}
+                                                          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${actStatus.badgeClass}`}>
+                                                            {actStatus.label}
+                                                          </span>
+
+                                                          <span
+                                                            title="Click to view & edit details"
+                                                            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+                                                          >
+                                                            <ArrowRight className="w-3 h-3" />
+                                                          </span>
+                                                        </div>
+                                                      </div>
+                                                    );
+                                                  })}
+                                                </div>
+                                              </div>
+                                            )}
                                           </div>
                                         );
                                       })}
@@ -1624,6 +2039,972 @@ export default function KPIsPage() {
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete Working Area</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Action Detail Modal (Matching Actions Page Format) */}
+      {selectedActionForDetail && (() => {
+        const owner = users.find((u) => u.id === selectedActionForDetail.ownerId);
+        const creator = users.find((u) => u.id === selectedActionForDetail.createdBy);
+        const completedByUser = selectedActionForDetail.completedBy
+          ? users.find((u) => u.id === selectedActionForDetail.completedBy)
+          : null;
+        const area = workingAreas.find((w) => w.id === selectedActionForDetail.workingAreaId);
+        const canEdit = isPIOrAdmin || selectedActionForDetail.ownerId === currentUser?.id;
+        const overdue = isOverdue(selectedActionForDetail.dueDate) && selectedActionForDetail.status !== 'completed';
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-xl w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+              
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  {renderPriorityBadge(selectedActionForDetail.priority)}
+                  {renderStatusBadge(selectedActionForDetail.status)}
+                  {selectedActionForDetail.category === 'non_research' ? (
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${
+                      NON_RESEARCH_SUBCATEGORY_CONFIG[selectedActionForDetail.subCategory || 'General'].badgeClass
+                    }`}>
+                      <Briefcase className="w-3 h-3" />
+                      <span>Non-Research · {selectedActionForDetail.subCategory || 'General'}</span>
+                    </span>
+                  ) : area ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">
+                      <FlaskConical className="w-3 h-3 text-blue-500" />
+                      <span>{area.name}</span>
+                    </span>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedActionForDetail(null)}
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Title & Date */}
+              <div className="mt-4">
+                <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-snug">
+                  {selectedActionForDetail.title}
+                </h2>
+
+                {selectedActionForDetail.dueDate && (
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                    <span className={overdue ? 'text-rose-600 font-semibold' : ''}>
+                      {overdue ? `Overdue (${selectedActionForDetail.dueDate})` : `Due ${selectedActionForDetail.dueDate}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Metadata Info Box */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-100 dark:border-zinc-800 text-xs">
+                <div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Assigned Owner</div>
+                  {owner ? (
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        {owner.avatarUrl ? (
+                          <img src={owner.avatarUrl} alt={owner.name} className="w-full h-full object-cover" />
+                        ) : (
+                          owner.name.charAt(0)
+                        )}
+                      </div>
+                      <div>
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">{owner.name}</span>
+                        <span className="text-[11px] text-zinc-400 ml-1">({ROLE_LABELS[owner.role]})</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-zinc-500 mt-1 block">Unassigned</span>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-[11px] text-zinc-400 font-semibold uppercase">Category / Area</div>
+                  <div className="mt-1 text-zinc-700 dark:text-zinc-300 font-medium">
+                    {selectedActionForDetail.category === 'non_research'
+                      ? `Non-Research (${selectedActionForDetail.subCategory || 'General'})`
+                      : (area?.name || 'Research Area')} {creator ? `· by ${creator.name}` : ''}
+                  </div>
+                </div>
+              </div>
+
+              {/* Checkpoint Assignment & Contribution Box */}
+              {selectedActionForDetail.checkpointId && (() => {
+                const linkedMilestone = milestones.find((m) =>
+                  m.checkpoints?.some((cp) => cp.id === selectedActionForDetail.checkpointId)
+                );
+                const linkedCp = linkedMilestone?.checkpoints?.find(
+                  (cp) => cp.id === selectedActionForDetail.checkpointId
+                );
+                const percent = selectedActionForDetail.contributionPercentage ?? 0;
+
+                return (
+                  <div className="mt-4 p-3.5 bg-purple-50/60 dark:bg-purple-950/20 rounded-xl border border-purple-200/70 dark:border-purple-900/50 text-xs">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-1.5 font-bold text-purple-950 dark:text-purple-200 uppercase tracking-wider text-[11px]">
+                        <Target className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                        <span>Milestone Checkpoint Impact</span>
+                      </div>
+                      <span className="font-extrabold text-xs text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/50 px-2 py-0.5 rounded-md">
+                        {percent}% Contribution
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm">
+                        {linkedCp?.name || 'Milestone Checkpoint'}
+                      </div>
+                      {linkedMilestone && (
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Milestone: <span className="font-medium text-zinc-700 dark:text-zinc-300">{linkedMilestone.name}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="mt-3">
+                      <div className="w-full bg-purple-100 dark:bg-purple-900/40 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-purple-600 dark:bg-purple-500 h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-zinc-400 mt-1">
+                        <span>Target: {linkedCp?.targetDate || 'No date set'}</span>
+                        <span className={linkedCp?.isCompleted ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
+                          {linkedCp?.isCompleted ? '✓ Checkpoint Completed' : 'Pending Completion'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Context Notes */}
+              {selectedActionForDetail.notes && (
+                <div className="mt-4">
+                  <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                    Notes & Supporting Context
+                  </div>
+                  <div className="p-3 bg-white dark:bg-zinc-800/60 rounded-xl border border-zinc-200/70 dark:border-zinc-700/70 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                    {selectedActionForDetail.notes}
+                  </div>
+                </div>
+              )}
+
+              {/* Completed Details (Progress Comment & Deliverable Output) */}
+              {selectedActionForDetail.status === 'completed' && (
+                <div className="mt-4 p-3.5 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 text-xs space-y-2">
+                  <div className="flex items-center justify-between font-semibold text-emerald-800 dark:text-emerald-300">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>Completed {selectedActionForDetail.completedAt ? new Date(selectedActionForDetail.completedAt).toLocaleDateString() : ''}</span>
+                    </div>
+                    {completedByUser && (
+                      <span className="text-[11px] text-emerald-700/80 font-normal">
+                        by {completedByUser.name}
+                      </span>
+                    )}
+                  </div>
+
+                  {selectedActionForDetail.completionComment && (
+                    <div>
+                      <div className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 uppercase tracking-wider mb-0.5">
+                        Final Progress Note:
+                      </div>
+                      <p className="text-zinc-800 dark:text-zinc-200 italic leading-relaxed">
+                        &ldquo;{selectedActionForDetail.completionComment}&rdquo;
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedActionForDetail.completionOutput && (
+                    <div className="pt-2 border-t border-emerald-200/50 dark:border-emerald-900/30 flex items-start gap-1.5">
+                      <span className="font-bold text-emerald-900 dark:text-emerald-200 shrink-0">Output / Deliverable:</span>
+                      <span className="text-zinc-800 dark:text-zinc-200 break-all">{selectedActionForDetail.completionOutput}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Footer Action Buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  {selectedActionForDetail.status === 'completed' && (isPIOrAdmin || selectedActionForDetail.ownerId === currentUser?.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reopenAction(selectedActionForDetail.id);
+                        setSelectedActionForDetail(null);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reopen Action</span>
+                    </button>
+                  )}
+
+                  {selectedActionForDetail.status !== 'completed' && (selectedActionForDetail.ownerId === currentUser?.id || isPIOrAdmin) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const act = selectedActionForDetail;
+                        setSelectedActionForDetail(null);
+                        handleInitiateCompletion(act);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Mark Completed</span>
+                    </button>
+                  )}
+
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const act = selectedActionForDetail;
+                        setSelectedActionForDetail(null);
+                        handleOpenEditModal(act);
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const act = selectedActionForDetail;
+                        setSelectedActionForDetail(null);
+                        setActionToDelete(act);
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedActionForDetail(null)}
+                  className="px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-xl ml-auto cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Edit Action Modal (Matching Actions Page Format) */}
+      {isEditActionModalOpen && editingAction && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-bold text-zinc-900 dark:text-white mb-1">
+              Edit Action
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
+              Update details, priority, working area, or assignees.
+            </p>
+
+            <form onSubmit={handleSaveAction} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Action Title <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  placeholder="e.g. Resolve CAN bus packet drop at 100Hz"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {/* Action Category Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Action Category <span className="text-red-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-100 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                  <button
+                    type="button"
+                    onClick={() => setFormCategory('research')}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      formCategory === 'research'
+                        ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs border border-zinc-200/80 dark:border-zinc-700'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    <span>Research Action</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormCategory('non_research')}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      formCategory === 'non_research'
+                        ? 'bg-white dark:bg-zinc-900 text-purple-600 dark:text-purple-400 shadow-xs border border-zinc-200/80 dark:border-zinc-700'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>Non-Research Action</span>
+                  </button>
+                </div>
+              </div>
+
+              {formCategory === 'research' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Owner <span className="text-red-500">*</span>
+                      {!isPIOrAdmin && <span className="text-zinc-400 font-normal ml-1">(Assigned to you)</span>}
+                    </label>
+                    {isPIOrAdmin ? (
+                      <select
+                        value={formOwnerId}
+                        onChange={(e) => setFormOwnerId(e.target.value)}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        {users.filter((u) => !u.isResigned).map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({ROLE_LABELS[u.role]})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 font-medium">
+                        {currentUser?.name} ({currentUser?.role ? ROLE_LABELS[currentUser.role] : 'Member'})
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Working Area <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={formWorkingAreaId}
+                      onChange={(e) => {
+                        const newAreaId = e.target.value;
+                        setFormWorkingAreaId(newAreaId);
+                        const currentMs = milestones.find((m) => m.id === formMilestoneId);
+                        if (currentMs && currentMs.workingAreaId !== newAreaId && currentMs.kpiId !== newAreaId) {
+                          setFormMilestoneId('');
+                          setFormCheckpointId('');
+                          setFormContributionPercentage('');
+                        }
+                      }}
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    >
+                      {workingAreas.map((area) => (
+                        <option key={area.id} value={area.id}>
+                          {area.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Owner <span className="text-red-500">*</span>
+                      {!isPIOrAdmin && <span className="text-zinc-400 font-normal ml-1">(Assigned to you)</span>}
+                    </label>
+                    {isPIOrAdmin ? (
+                      <select
+                        value={formOwnerId}
+                        onChange={(e) => setFormOwnerId(e.target.value)}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        {users.filter((u) => !u.isResigned).map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({ROLE_LABELS[u.role]})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 font-medium">
+                        {currentUser?.name} ({currentUser?.role ? ROLE_LABELS[currentUser.role] : 'Member'})
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      Sub-Category <span className="text-red-500">*</span>
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['General', 'Activity', 'Collaboration'] as NonResearchSubCategory[]).map((sub) => {
+                        const isSelected = formSubCategory === sub;
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => setFormSubCategory(sub)}
+                            className={`py-2 px-3 text-xs font-semibold rounded-lg border text-center transition-all cursor-pointer flex items-center justify-center ${
+                              isSelected
+                                ? sub === 'General'
+                                ? 'bg-slate-100 dark:bg-slate-800 border-slate-400 dark:border-slate-500 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-400'
+                                : sub === 'Activity'
+                                ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200 shadow-xs ring-1 ring-amber-400'
+                                : 'bg-purple-50 dark:bg-purple-950/50 border-purple-400 dark:border-purple-600 text-purple-900 dark:text-purple-200 shadow-xs ring-1 ring-purple-400'
+                                : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300'
+                            }`}
+                          >
+                            <span>{sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Priority <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formPriority}
+                    onChange={(e) => setFormPriority(e.target.value as ActionPriority)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="urgent">Urgent</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Status <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formStatus}
+                    onChange={(e) => setFormStatus(e.target.value as ActionStatus)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="todo">To Do</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="blocked">Blocked</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Due Date
+                    </label>
+                    {formDueDate && (
+                      <button
+                        type="button"
+                        onClick={() => setFormDueDate('')}
+                        className="text-[10px] text-zinc-400 hover:text-red-500 font-medium transition-colors cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="date"
+                    value={formDueDate}
+                    onChange={(e) => setFormDueDate(e.target.value)}
+                    className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Checkpoint & Contribution Assignment (Admin/PI Feature) */}
+              {isPIOrAdmin ? (
+                <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-200 dark:border-zinc-700/80 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-200 uppercase tracking-wider">
+                        Checkpoint & Contribution (Admin)
+                      </span>
+                    </div>
+                    {formCheckpointId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormCheckpointId('');
+                          setFormMilestoneId('');
+                          setFormContributionPercentage('');
+                        }}
+                        className="text-[10px] font-medium text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                      >
+                        Unassign Checkpoint
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Milestone Selector (Filtered by Working Area) */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Milestone / KPI
+                      </label>
+                      <select
+                        value={formMilestoneId}
+                        onChange={(e) => {
+                          const msId = e.target.value;
+                          setFormMilestoneId(msId);
+                          const msObj = milestones.find((m) => m.id === msId);
+                          if (!msObj?.checkpoints?.some((cp) => cp.id === formCheckpointId)) {
+                            setFormCheckpointId('');
+                          }
+                        }}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">
+                          {availableMilestonesForAction.length === 0
+                            ? '-- No Milestones for this Working Area --'
+                            : '-- Select Milestone / KPI --'}
+                        </option>
+                        {availableMilestonesForAction.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Checkpoint Selector */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Target Checkpoint
+                      </label>
+                      <select
+                        value={formCheckpointId}
+                        disabled={!formMilestoneId || availableCheckpointsForAction.length === 0}
+                        onChange={(e) => {
+                          const cpId = e.target.value;
+                          setFormCheckpointId(cpId);
+                          if (cpId && formContributionPercentage === '') {
+                            const other = actions
+                              .filter((a) => a.checkpointId === cpId && (!editingAction || a.id !== editingAction.id))
+                              .reduce((sum, a) => sum + (Number(a.contributionPercentage) || 0), 0);
+                            const rem = Math.max(0, 100 - other);
+                            setFormContributionPercentage(rem > 0 ? (rem >= 25 ? 25 : rem) : 10);
+                          }
+                        }}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <option value="">
+                          {!formMilestoneId
+                            ? '-- Select Milestone First --'
+                            : availableCheckpointsForAction.length === 0
+                            ? '-- No Checkpoints in this Milestone --'
+                            : '-- Select Checkpoint --'}
+                        </option>
+                        {availableCheckpointsForAction.map((cp) => (
+                          <option key={cp.id} value={cp.id}>
+                            {cp.name} {cp.targetDate ? `(Due ${cp.targetDate})` : ''} {cp.isCompleted ? '✓ Done' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Contribution Percentage Input & Presets */}
+                  {formCheckpointId && (
+                    <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700/80 space-y-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                          Checkpoint Contribution Weight (%):
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="1"
+                            max="100"
+                            value={formContributionPercentage}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.min(100, Math.max(1, Number(e.target.value)));
+                              setFormContributionPercentage(val);
+                            }}
+                            placeholder="e.g. 25"
+                            className="w-20 text-xs px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white text-right font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          />
+                          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">%</span>
+                        </div>
+                      </div>
+
+                      {/* Quick Presets */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-zinc-400 mr-1">Presets:</span>
+                        {[10, 25, 33, 50, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setFormContributionPercentage(pct)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              formContributionPercentage === pct
+                                ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                                : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                            }`}
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                        {checkpointAllocationStats && checkpointAllocationStats.otherTotal < 100 && (
+                          <button
+                            type="button"
+                            onClick={() => setFormContributionPercentage(100 - checkpointAllocationStats.otherTotal)}
+                            className="px-2 py-0.5 rounded text-[10px] font-semibold border border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-750 transition-colors cursor-pointer"
+                          >
+                            Fill Remaining ({100 - checkpointAllocationStats.otherTotal}%)
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Live Allocation Summary */}
+                      {checkpointAllocationStats && (
+                        <div className="pt-2 text-[11px] space-y-1">
+                          <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400">
+                            <span>
+                              {checkpointAllocationStats.otherActionsCount > 0
+                                ? `Already allocated by ${checkpointAllocationStats.otherActionsCount} action${checkpointAllocationStats.otherActionsCount > 1 ? 's' : ''}: ${checkpointAllocationStats.otherTotal}%`
+                                : 'No other actions linked to this checkpoint yet.'}
+                            </span>
+                            <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                              Total allocation: {checkpointAllocationStats.grandTotal}%
+                            </span>
+                          </div>
+
+                          {/* Allocation Progress Bar */}
+                          <div className="w-full bg-zinc-200 dark:bg-zinc-700 h-1.5 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                checkpointAllocationStats.isExceeded
+                                  ? 'bg-rose-500'
+                                  : checkpointAllocationStats.grandTotal === 100
+                                  ? 'bg-emerald-500'
+                                  : 'bg-zinc-700 dark:bg-zinc-300'
+                              }`}
+                              style={{ width: `${Math.min(100, checkpointAllocationStats.grandTotal)}%` }}
+                            />
+                          </div>
+
+                          {checkpointAllocationStats.isExceeded && (
+                            <div className="flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 pt-0.5">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              <span>Total allocation exceeds 100% ({checkpointAllocationStats.grandTotal}%). Adjust weights if needed.</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : editingAction?.checkpointId ? (
+                (() => {
+                  const parentMs = milestones.find((m) =>
+                    m.checkpoints?.some((cp) => cp.id === editingAction.checkpointId)
+                  );
+                  const cpObj = parentMs?.checkpoints?.find((cp) => cp.id === editingAction.checkpointId);
+                  return (
+                    <div className="p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-200 dark:border-zinc-700/80 text-xs">
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="font-bold text-zinc-700 dark:text-zinc-300 text-[11px] uppercase tracking-wider">
+                          Assigned Checkpoint
+                        </div>
+                        <span className="text-[10px] text-zinc-400">Admin Managed</span>
+                      </div>
+                      <div className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        {cpObj?.name || 'Milestone Checkpoint'}
+                      </div>
+                      {parentMs && (
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          Milestone: {parentMs.name}
+                        </div>
+                      )}
+                      <div className="mt-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">
+                        Contributes <span className="font-bold text-zinc-900 dark:text-zinc-100">{editingAction.contributionPercentage || 0}%</span> to this checkpoint.
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : null}
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Context / Notes (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="Supporting notes, issue links, or obstacle details..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {/* Completion Progress Note & Deliverable Output when status is completed */}
+              {formStatus === 'completed' && (
+                <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 space-y-3">
+                  <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wider">
+                    Completion Record Details
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Progress Note / Solution Summary (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formCompletionComment}
+                      onChange={(e) => setFormCompletionComment(e.target.value)}
+                      placeholder="e.g. Completed benchmark testing and verified <18ms latency..."
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Deliverable / Output Link (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={formCompletionOutput}
+                      onChange={(e) => setFormCompletionOutput(e.target.value)}
+                      placeholder="e.g. PR #48, Report PDF v1.2, or test suite log URL"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                {editingAction && (isPIOrAdmin || editingAction.ownerId === currentUser?.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const act = editingAction;
+                      setIsEditActionModalOpen(false);
+                      setEditingAction(null);
+                      setActionToDelete(act);
+                    }}
+                    className="px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Action</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditActionModalOpen(false);
+                      setEditingAction(null);
+                    }}
+                    className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer transition-colors"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Complete Action Modal */}
+      {completingAction && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Complete Action
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Record optional progress notes and deliverables for quarterly project tracking.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 p-3 bg-zinc-50 dark:bg-zinc-850/50 rounded-xl border border-zinc-200/70 dark:border-zinc-800 text-xs mb-4">
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{completingAction.title}</span>
+              <div className="text-zinc-500 dark:text-zinc-400 text-[11px] mt-0.5">
+                Assigned to {users.find((u) => u.id === completingAction.ownerId)?.name || 'Member'}
+              </div>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Progress Note / Accomplishment (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={completionNote}
+                  onChange={(e) => setCompletionNote(e.target.value)}
+                  placeholder="e.g. Completed benchmark testing and verified <18ms latency across test cases..."
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Output / Deliverable Link (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={completionOutput}
+                  onChange={(e) => setCompletionOutput(e.target.value)}
+                  placeholder="e.g. PR #48, Report PDF v1.2, or test suite log URL"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setCompletingAction(null)}
+                  className="w-full sm:w-auto px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmCompletion(false)}
+                    className="w-full sm:w-auto px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-lg cursor-pointer"
+                  >
+                    Complete without Note
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmCompletion(true)}
+                    className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm cursor-pointer"
+                  >
+                    Save & Complete
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Action Confirmation Modal */}
+      {actionToDelete && (
+        <div
+          className="fixed inset-0 z-70 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setActionToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Delete Action?
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  Are you sure you want to delete this action? This will permanently remove the action from the tracker.
+                </p>
+
+                {/* Action Details Card */}
+                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white leading-snug break-words">
+                    {actionToDelete.title}
+                  </h4>
+                  {actionToDelete.notes && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                      {actionToDelete.notes}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {(() => {
+                      const owner = users.find((u) => u.id === actionToDelete.ownerId);
+                      return owner ? (
+                        <div className="flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium">
+                          <UserIcon className="w-3 h-3 text-zinc-400 shrink-0" />
+                          <span>{owner.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    {(() => {
+                      const area = workingAreas.find((w) => w.id === actionToDelete.workingAreaId);
+                      return area ? (
+                        <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-medium">
+                          <Layers className="w-3 h-3 shrink-0" />
+                          <span>{area.name}</span>
+                        </div>
+                      ) : null;
+                    })()}
+                    {actionToDelete.dueDate && (
+                      <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+                        <Calendar className="w-3 h-3 text-zinc-400 shrink-0" />
+                        <span>Due: {actionToDelete.dueDate}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setActionToDelete(null)}
+                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteAction(actionToDelete.id);
+                  if (selectedActionForDetail?.id === actionToDelete.id) {
+                    setSelectedActionForDetail(null);
+                  }
+                  setActionToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Action</span>
               </button>
             </div>
           </div>

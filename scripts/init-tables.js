@@ -87,14 +87,17 @@ const sqlStatements = [
     "title" TEXT NOT NULL,
     "notes" TEXT,
     "owner_id" TEXT NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT,
-    "working_area_id" TEXT NOT NULL REFERENCES "working_areas"("id") ON DELETE RESTRICT,
+    "working_area_id" TEXT REFERENCES "working_areas"("id") ON DELETE RESTRICT,
     "priority" "ActionPriority" NOT NULL DEFAULT 'medium',
     "status" "ActionStatus" NOT NULL DEFAULT 'todo',
     "due_date" TEXT,
     "created_by" TEXT NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "completed_at" TIMESTAMP(3)
+    "completed_at" TIMESTAMP(3),
+    "checkpoint_id" TEXT,
+    "milestone_id" TEXT,
+    "contribution_percentage" INTEGER
   );`,
 
   `CREATE TABLE IF NOT EXISTS "kpis" (

@@ -26,6 +26,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       completedBy,
       completionComment,
       completionOutput,
+      checkpointId,
+      milestoneId,
+      contributionPercentage,
     } = body;
 
     const data: any = {};
@@ -37,6 +40,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (workingAreaId !== undefined) data.workingAreaId = workingAreaId || null;
     if (priority !== undefined) data.priority = priority as ActionPriority;
     if (dueDate !== undefined) data.dueDate = dueDate && typeof dueDate === 'string' && dueDate.trim() ? dueDate.trim() : null;
+    if (checkpointId !== undefined) data.checkpointId = checkpointId || null;
+    if (milestoneId !== undefined) data.milestoneId = milestoneId || null;
+    if (contributionPercentage !== undefined) {
+      data.contributionPercentage = contributionPercentage !== null && contributionPercentage !== '' ? Number(contributionPercentage) : null;
+    }
 
     if (status !== undefined) {
       data.status = status as ActionStatus;

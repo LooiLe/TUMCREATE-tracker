@@ -163,6 +163,9 @@ export interface ActionItem {
   completedBy?: string;
   completionComment?: string;
   completionOutput?: string;
+  checkpointId?: string; // Target milestone checkpoint ID
+  milestoneId?: string; // Parent milestone ID
+  contributionPercentage?: number; // Contribution percentage (1-100) towards checkpoint
 }
 
 export type KPIStatus = 'not_started' | 'on_track' | 'at_risk' | 'completed';

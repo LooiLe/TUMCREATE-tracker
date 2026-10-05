@@ -63,6 +63,7 @@ export default function ActionsPage() {
   const {
     actions,
     workingAreas,
+    milestones,
     users,
     currentUser,
     calendarCategories,
@@ -206,6 +207,19 @@ export default function ActionsPage() {
   // Action Detail Modal State
   const [selectedActionForDetail, setSelectedActionForDetail] = useState<ActionItem | null>(null);
 
+  // Auto-open action detail modal if ?actionId=... is in URL
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const actionId = params.get('actionId');
+    if (actionId && actions.length > 0) {
+      const target = actions.find((a) => a.id === actionId);
+      if (target) {
+        setSelectedActionForDetail(target);
+      }
+    }
+  }, [actions]);
+
   // Action Deletion Confirmation Modal State
   const [actionToDelete, setActionToDelete] = useState<ActionItem | null>(null);
 
@@ -258,6 +272,9 @@ export default function ActionsPage() {
   const [formDueDate, setFormDueDate] = useState('');
   const [formCompletionComment, setFormCompletionComment] = useState('');
   const [formCompletionOutput, setFormCompletionOutput] = useState('');
+  const [formMilestoneId, setFormMilestoneId] = useState('');
+  const [formCheckpointId, setFormCheckpointId] = useState('');
+  const [formContributionPercentage, setFormContributionPercentage] = useState<number | ''>('');
 
   const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
 
@@ -274,6 +291,9 @@ export default function ActionsPage() {
     setFormDueDate('');
     setFormCompletionComment('');
     setFormCompletionOutput('');
+    setFormMilestoneId('');
+    setFormCheckpointId('');
+    setFormContributionPercentage('');
     setEditingAction(null);
     setIsCreateModalOpen(true);
   };
@@ -296,9 +316,58 @@ export default function ActionsPage() {
     setFormDueDate(action.dueDate || '');
     setFormCompletionComment(action.completionComment || '');
     setFormCompletionOutput(action.completionOutput || '');
+
+    let initialMilestoneId = action.milestoneId || '';
+    if (!initialMilestoneId && action.checkpointId) {
+      const parentMs = milestones.find((m) =>
+        m.checkpoints?.some((cp) => cp.id === action.checkpointId)
+      );
+      if (parentMs) {
+        initialMilestoneId = parentMs.id;
+      }
+    }
+    setFormMilestoneId(initialMilestoneId);
+    setFormCheckpointId(action.checkpointId || '');
+    setFormContributionPercentage(action.contributionPercentage !== undefined ? action.contributionPercentage : '');
+
     setEditingAction(action);
     setIsCreateModalOpen(true);
   };
+
+  // Checkpoint assignment helpers (Filtered strictly by selected Working Area)
+  const availableMilestones = useMemo(() => {
+    if (!formWorkingAreaId) return [];
+    return milestones.filter(
+      (m) => m.workingAreaId === formWorkingAreaId || m.kpiId === formWorkingAreaId
+    );
+  }, [milestones, formWorkingAreaId]);
+
+  const selectedMilestoneObj = useMemo(() => {
+    return availableMilestones.find((m) => m.id === formMilestoneId);
+  }, [availableMilestones, formMilestoneId]);
+
+  const availableCheckpoints = useMemo(() => {
+    return selectedMilestoneObj?.checkpoints || [];
+  }, [selectedMilestoneObj]);
+
+  const checkpointAllocationStats = useMemo(() => {
+    if (!formCheckpointId) return null;
+    const otherActions = actions.filter(
+      (a) => a.checkpointId === formCheckpointId && (!editingAction || a.id !== editingAction.id)
+    );
+    const otherTotal = otherActions.reduce(
+      (sum, a) => sum + (Number(a.contributionPercentage) || 0),
+      0
+    );
+    const thisVal = Number(formContributionPercentage) || 0;
+    const grandTotal = otherTotal + thisVal;
+    return {
+      otherActionsCount: otherActions.length,
+      otherTotal,
+      grandTotal,
+      isExceeded: grandTotal > 100,
+    };
+  }, [actions, formCheckpointId, editingAction, formContributionPercentage]);
 
   // Handle Save
   const handleSaveAction = (e: React.FormEvent) => {
@@ -306,6 +375,10 @@ export default function ActionsPage() {
     if (!formTitle.trim()) return;
 
     const isNonResearch = formCategory === 'non_research';
+    const parsedPercentage =
+      formCheckpointId && formContributionPercentage !== ''
+        ? Math.min(100, Math.max(1, Math.round(Number(formContributionPercentage))))
+        : undefined;
 
     if (editingAction) {
       updateAction(editingAction.id, {
@@ -320,6 +393,13 @@ export default function ActionsPage() {
         dueDate: formDueDate.trim() || undefined,
         completionComment: formStatus === 'completed' ? (formCompletionComment.trim() || undefined) : undefined,
         completionOutput: formStatus === 'completed' ? (formCompletionOutput.trim() || undefined) : undefined,
+        ...(isPIOrAdmin
+          ? {
+              milestoneId: formCheckpointId ? (formMilestoneId || undefined) : undefined,
+              checkpointId: formCheckpointId || undefined,
+              contributionPercentage: parsedPercentage,
+            }
+          : {}),
       });
     } else {
       createAction({
@@ -332,6 +412,13 @@ export default function ActionsPage() {
         priority: formPriority,
         status: formStatus,
         dueDate: formDueDate.trim() || undefined,
+        ...(isPIOrAdmin && formCheckpointId
+          ? {
+              milestoneId: formMilestoneId || undefined,
+              checkpointId: formCheckpointId,
+              contributionPercentage: parsedPercentage,
+            }
+          : {}),
       });
     }
 
@@ -676,6 +763,25 @@ export default function ActionsPage() {
                 )
               )}
 
+              {/* Checkpoint & Contribution Badge */}
+              {action.checkpointId && (() => {
+                const cp = milestones.flatMap((m) => m.checkpoints || []).find((c) => c.id === action.checkpointId);
+                return (
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                    title={`Contributes ${action.contributionPercentage ?? 0}% to checkpoint: ${cp?.name || 'Checkpoint'}`}
+                  >
+                    <Target className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
+                    <span className="truncate max-w-[130px] sm:max-w-[180px]">{cp?.name || 'Checkpoint'}</span>
+                    {action.contributionPercentage !== undefined && (
+                      <span className="font-bold text-purple-800 dark:text-purple-200 bg-purple-200/60 dark:bg-purple-900/60 px-1 rounded text-[10px]">
+                        {action.contributionPercentage}%
+                      </span>
+                    )}
+                  </span>
+                );
+              })()}
+
               {/* Owner Avatar & Name */}
               {owner && (
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 ml-auto">
@@ -845,6 +951,24 @@ export default function ActionsPage() {
                         >
                           {act.title}
                         </span>
+
+                        {act.checkpointId && (() => {
+                          const cp = milestones.flatMap((m) => m.checkpoints || []).find((c) => c.id === act.checkpointId);
+                          return (
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span
+                                title={`Contributes ${act.contributionPercentage ?? 0}% to checkpoint: ${cp?.name || 'Checkpoint'}`}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 rounded px-1.5 py-0.2"
+                              >
+                                <Target className="w-2.5 h-2.5 text-purple-500 shrink-0" />
+                                <span className="truncate max-w-[180px] sm:max-w-[260px]">{cp?.name || 'Checkpoint'}</span>
+                                {act.contributionPercentage !== undefined && (
+                                  <span className="font-bold text-purple-800 dark:text-purple-200">({act.contributionPercentage}%)</span>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </td>
@@ -2598,7 +2722,16 @@ export default function ActionsPage() {
                     </label>
                     <select
                       value={formWorkingAreaId}
-                      onChange={(e) => setFormWorkingAreaId(e.target.value)}
+                      onChange={(e) => {
+                        const newAreaId = e.target.value;
+                        setFormWorkingAreaId(newAreaId);
+                        const currentMs = milestones.find((m) => m.id === formMilestoneId);
+                        if (currentMs && currentMs.workingAreaId !== newAreaId && currentMs.kpiId !== newAreaId) {
+                          setFormMilestoneId('');
+                          setFormCheckpointId('');
+                          setFormContributionPercentage('');
+                        }
+                      }}
                       className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                     >
                       {workingAreas.map((area) => (
@@ -2722,6 +2855,222 @@ export default function ActionsPage() {
                   />
                 </div>
               </div>
+
+              {/* Checkpoint & Contribution Assignment (Admin/PI Feature) */}
+              {isPIOrAdmin ? (
+                <div className="p-3.5 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-200 dark:border-zinc-700/80 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-200 uppercase tracking-wider">
+                        Checkpoint & Contribution (Admin)
+                      </span>
+                    </div>
+                    {formCheckpointId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormCheckpointId('');
+                          setFormMilestoneId('');
+                          setFormContributionPercentage('');
+                        }}
+                        className="text-[10px] font-medium text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                      >
+                        Unassign Checkpoint
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Milestone Selector (Filtered by Working Area) */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Milestone / KPI
+                      </label>
+                      <select
+                        value={formMilestoneId}
+                        onChange={(e) => {
+                          const msId = e.target.value;
+                          setFormMilestoneId(msId);
+                          // Auto reset checkpoint if no longer valid
+                          const msObj = milestones.find((m) => m.id === msId);
+                          if (!msObj?.checkpoints?.some((cp) => cp.id === formCheckpointId)) {
+                            setFormCheckpointId('');
+                          }
+                        }}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">
+                          {availableMilestones.length === 0
+                            ? '-- No Milestones for this Working Area --'
+                            : '-- Select Milestone / KPI --'}
+                        </option>
+                        {availableMilestones.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Checkpoint Selector */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Target Checkpoint
+                      </label>
+                      <select
+                        value={formCheckpointId}
+                        disabled={!formMilestoneId || availableCheckpoints.length === 0}
+                        onChange={(e) => {
+                          const cpId = e.target.value;
+                          setFormCheckpointId(cpId);
+                          if (cpId && formContributionPercentage === '') {
+                            // Default to remaining percentage up to 100% or 25%
+                            const other = actions
+                              .filter((a) => a.checkpointId === cpId && (!editingAction || a.id !== editingAction.id))
+                              .reduce((sum, a) => sum + (Number(a.contributionPercentage) || 0), 0);
+                            const rem = Math.max(0, 100 - other);
+                            setFormContributionPercentage(rem > 0 ? (rem >= 25 ? 25 : rem) : 10);
+                          }
+                        }}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <option value="">
+                          {!formMilestoneId
+                            ? '-- Select Milestone First --'
+                            : availableCheckpoints.length === 0
+                            ? '-- No Checkpoints in this Milestone --'
+                            : '-- Select Checkpoint --'}
+                        </option>
+                        {availableCheckpoints.map((cp) => (
+                          <option key={cp.id} value={cp.id}>
+                            {cp.name} {cp.targetDate ? `(Due ${cp.targetDate})` : ''} {cp.isCompleted ? '✓ Done' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Contribution Percentage Input & Presets */}
+                  {formCheckpointId && (
+                    <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700/80 space-y-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                          Checkpoint Contribution Weight (%):
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="1"
+                            max="100"
+                            value={formContributionPercentage}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.min(100, Math.max(1, Number(e.target.value)));
+                              setFormContributionPercentage(val);
+                            }}
+                            placeholder="e.g. 25"
+                            className="w-20 text-xs px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white text-right font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          />
+                          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">%</span>
+                        </div>
+                      </div>
+
+                      {/* Quick Presets */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-zinc-400 mr-1">Presets:</span>
+                        {[10, 25, 33, 50, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setFormContributionPercentage(pct)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              formContributionPercentage === pct
+                                ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                                : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                            }`}
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                        {checkpointAllocationStats && checkpointAllocationStats.otherTotal < 100 && (
+                          <button
+                            type="button"
+                            onClick={() => setFormContributionPercentage(100 - checkpointAllocationStats.otherTotal)}
+                            className="px-2 py-0.5 rounded text-[10px] font-semibold border border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-750 transition-colors cursor-pointer"
+                          >
+                            Fill Remaining ({100 - checkpointAllocationStats.otherTotal}%)
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Live Allocation Summary */}
+                      {checkpointAllocationStats && (
+                        <div className="pt-2 text-[11px] space-y-1">
+                          <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400">
+                            <span>
+                              {checkpointAllocationStats.otherActionsCount > 0
+                                ? `Already allocated by ${checkpointAllocationStats.otherActionsCount} action${checkpointAllocationStats.otherActionsCount > 1 ? 's' : ''}: ${checkpointAllocationStats.otherTotal}%`
+                                : 'No other actions linked to this checkpoint yet.'}
+                            </span>
+                            <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                              Total allocation: {checkpointAllocationStats.grandTotal}%
+                            </span>
+                          </div>
+
+                          {/* Allocation Progress Bar */}
+                          <div className="w-full bg-zinc-200 dark:bg-zinc-700 h-1.5 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                checkpointAllocationStats.isExceeded
+                                  ? 'bg-rose-500'
+                                  : checkpointAllocationStats.grandTotal === 100
+                                  ? 'bg-emerald-500'
+                                  : 'bg-zinc-700 dark:bg-zinc-300'
+                              }`}
+                              style={{ width: `${Math.min(100, checkpointAllocationStats.grandTotal)}%` }}
+                            />
+                          </div>
+
+                          {checkpointAllocationStats.isExceeded && (
+                            <div className="flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 pt-0.5">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              <span>Total allocation exceeds 100% ({checkpointAllocationStats.grandTotal}%). Adjust weights if needed.</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : editingAction?.checkpointId ? (
+                // Read-only view for regular members editing their own action
+                (() => {
+                  const parentMs = milestones.find((m) =>
+                    m.checkpoints?.some((cp) => cp.id === editingAction.checkpointId)
+                  );
+                  const cpObj = parentMs?.checkpoints?.find((cp) => cp.id === editingAction.checkpointId);
+                  return (
+                    <div className="p-3 bg-zinc-50 dark:bg-zinc-850/60 rounded-xl border border-zinc-200 dark:border-zinc-700/80 text-xs">
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="font-bold text-zinc-700 dark:text-zinc-300 text-[11px] uppercase tracking-wider">
+                          Assigned Checkpoint
+                        </div>
+                        <span className="text-[10px] text-zinc-400">Admin Managed</span>
+                      </div>
+                      <div className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        {cpObj?.name || 'Milestone Checkpoint'}
+                      </div>
+                      {parentMs && (
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          Milestone: {parentMs.name}
+                        </div>
+                      )}
+                      <div className="mt-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">
+                        Contributes <span className="font-bold text-zinc-900 dark:text-zinc-100">{editingAction.contributionPercentage || 0}%</span> to this checkpoint.
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : null}
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -2900,6 +3249,58 @@ export default function ActionsPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Checkpoint Assignment & Contribution Box */}
+              {selectedActionForDetail.checkpointId && (() => {
+                const linkedMilestone = milestones.find((m) =>
+                  m.checkpoints?.some((cp) => cp.id === selectedActionForDetail.checkpointId)
+                );
+                const linkedCp = linkedMilestone?.checkpoints?.find(
+                  (cp) => cp.id === selectedActionForDetail.checkpointId
+                );
+                const percent = selectedActionForDetail.contributionPercentage ?? 0;
+
+                return (
+                  <div className="mt-4 p-3.5 bg-purple-50/60 dark:bg-purple-950/20 rounded-xl border border-purple-200/70 dark:border-purple-900/50 text-xs">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-1.5 font-bold text-purple-950 dark:text-purple-200 uppercase tracking-wider text-[11px]">
+                        <Target className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                        <span>Milestone Checkpoint Impact</span>
+                      </div>
+                      <span className="font-extrabold text-xs text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/50 px-2 py-0.5 rounded-md">
+                        {percent}% Contribution
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm">
+                        {linkedCp?.name || 'Milestone Checkpoint'}
+                      </div>
+                      {linkedMilestone && (
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Milestone: <span className="font-medium text-zinc-700 dark:text-zinc-300">{linkedMilestone.name}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="mt-3">
+                      <div className="w-full bg-purple-100 dark:bg-purple-900/40 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-purple-600 dark:bg-purple-500 h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-zinc-400 mt-1">
+                        <span>Target: {linkedCp?.targetDate || 'No date set'}</span>
+                        <span className={linkedCp?.isCompleted ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
+                          {linkedCp?.isCompleted ? '✓ Checkpoint Completed' : 'Pending Completion'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Context Notes */}
               {selectedActionForDetail.notes && (

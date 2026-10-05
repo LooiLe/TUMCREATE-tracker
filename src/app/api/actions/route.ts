@@ -47,6 +47,9 @@ export async function GET(request: NextRequest) {
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
       completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
+      checkpointId: a.checkpointId || undefined,
+      milestoneId: a.milestoneId || undefined,
+      contributionPercentage: a.contributionPercentage ?? undefined,
     }));
 
     return NextResponse.json({ success: true, data: formatted });
@@ -59,7 +62,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, title, notes, ownerId, workingAreaId, category, subCategory, priority, status, dueDate, createdBy } = body;
+    const { id, title, notes, ownerId, workingAreaId, category, subCategory, priority, status, dueDate, createdBy, checkpointId, milestoneId, contributionPercentage } = body;
 
     const isNonResearch = category === 'non_research';
 
@@ -83,6 +86,9 @@ export async function POST(request: NextRequest) {
         status: (status as ActionStatus) || 'todo',
         dueDate: dueDate || null,
         createdBy,
+        checkpointId: checkpointId || null,
+        milestoneId: milestoneId || null,
+        contributionPercentage: contributionPercentage !== undefined && contributionPercentage !== null && contributionPercentage !== '' ? Number(contributionPercentage) : null,
       },
     });
 
@@ -101,6 +107,9 @@ export async function POST(request: NextRequest) {
       createdAt: action.createdAt.toISOString(),
       updatedAt: action.updatedAt.toISOString(),
       completedAt: action.completedAt ? action.completedAt.toISOString() : undefined,
+      checkpointId: action.checkpointId || undefined,
+      milestoneId: action.milestoneId || undefined,
+      contributionPercentage: action.contributionPercentage ?? undefined,
     };
 
     return NextResponse.json({ success: true, data: formatted }, { status: 201 });
