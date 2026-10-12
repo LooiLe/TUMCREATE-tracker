@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ActionPriority, ActionStatus } from '@prisma/client';
+import { sendActionAlertEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +63,24 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, title, notes, ownerId, workingAreaId, category, subCategory, priority, status, dueDate, createdBy, checkpointId, milestoneId, contributionPercentage } = body;
+    const {
+      id,
+      title,
+      notes,
+      ownerId,
+      workingAreaId,
+      category,
+      subCategory,
+      priority,
+      status,
+      dueDate,
+      createdBy,
+      checkpointId,
+      milestoneId,
+      contributionPercentage,
+      sendEmailAlert,
+      actorId,
+    } = body;
 
     const isNonResearch = category === 'non_research';
 
@@ -111,6 +129,45 @@ export async function POST(request: NextRequest) {
       milestoneId: action.milestoneId || undefined,
       contributionPercentage: action.contributionPercentage ?? undefined,
     };
+
+    // Send email alert to assignee if requested by admin and not assigned to self
+    const isSelfAssignment = ownerId === (actorId || createdBy);
+    if (sendEmailAlert && !isSelfAssignment) {
+      try {
+        const [recipient, actor, workingArea] = await Promise.all([
+          prisma.user.findUnique({ where: { id: ownerId } }),
+          prisma.user.findUnique({ where: { id: actorId || createdBy } }),
+          workingAreaId ? prisma.workingArea.findUnique({ where: { id: workingAreaId } }) : null,
+        ]);
+
+        if (recipient && recipient.email) {
+          console.log(`[Action API POST] Dispatching assignment alert email to ${recipient.email} for action "${action.title}"`);
+          const sendResult = await sendActionAlertEmail({
+            type: 'created',
+            recipientEmail: recipient.email,
+            recipientName: recipient.name || 'Team Member',
+            actorName: actor?.name || 'Administrator',
+            action: {
+              id: action.id,
+              title: action.title,
+              notes: action.notes,
+              priority: action.priority,
+              status: action.status,
+              dueDate: action.dueDate,
+              workingAreaName: workingArea?.name || null,
+              category: action.category,
+            },
+          });
+          console.log('[Action API POST] Email dispatch result:', sendResult);
+        } else {
+          console.warn(`[Action API POST] Assignee ${ownerId} has no email configured or not found.`);
+        }
+      } catch (emailErr) {
+        console.error('[Action API POST] Failed to dispatch assignment email alert:', emailErr);
+      }
+    } else if (sendEmailAlert && isSelfAssignment) {
+      console.log(`[Action API POST] Skipped email alert because assignee is self (${ownerId}).`);
+    }
 
     return NextResponse.json({ success: true, data: formatted }, { status: 201 });
   } catch (err: any) {

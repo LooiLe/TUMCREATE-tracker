@@ -62,21 +62,28 @@ interface StoreContextType {
   deleteWorkingArea: (id: string) => void;
 
   actions: ActionItem[];
-  createAction: (data: {
-    title: string;
-    notes?: string;
-    ownerId: string;
-    category?: ActionCategory;
-    subCategory?: NonResearchSubCategory;
-    workingAreaId?: string;
-    priority: ActionPriority;
-    status?: ActionStatus;
-    dueDate?: string;
-    checkpointId?: string;
-    milestoneId?: string;
-    contributionPercentage?: number;
-  }) => ActionItem;
-  updateAction: (id: string, partial: Partial<ActionItem>) => void;
+  createAction: (
+    data: {
+      title: string;
+      notes?: string;
+      ownerId: string;
+      category?: ActionCategory;
+      subCategory?: NonResearchSubCategory;
+      workingAreaId?: string;
+      priority: ActionPriority;
+      status?: ActionStatus;
+      dueDate?: string;
+      checkpointId?: string;
+      milestoneId?: string;
+      contributionPercentage?: number;
+    },
+    options?: { sendEmailAlert?: boolean }
+  ) => ActionItem;
+  updateAction: (
+    id: string,
+    partial: Partial<ActionItem>,
+    options?: { sendEmailAlert?: boolean }
+  ) => void;
   completeAction: (id: string, comment?: string, output?: string) => void;
   reopenAction: (id: string) => void;
   toggleActionComplete: (id: string) => void;
@@ -859,20 +866,23 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   // Actions
-  const createAction = (data: {
-    title: string;
-    notes?: string;
-    ownerId: string;
-    category?: ActionCategory;
-    subCategory?: NonResearchSubCategory;
-    workingAreaId?: string;
-    priority: ActionPriority;
-    status?: ActionStatus;
-    dueDate?: string;
-    checkpointId?: string;
-    milestoneId?: string;
-    contributionPercentage?: number;
-  }) => {
+  const createAction = (
+    data: {
+      title: string;
+      notes?: string;
+      ownerId: string;
+      category?: ActionCategory;
+      subCategory?: NonResearchSubCategory;
+      workingAreaId?: string;
+      priority: ActionPriority;
+      status?: ActionStatus;
+      dueDate?: string;
+      checkpointId?: string;
+      milestoneId?: string;
+      contributionPercentage?: number;
+    },
+    options?: { sendEmailAlert?: boolean }
+  ) => {
     const isNonResearch = data.category === 'non_research';
     const newAction: ActionItem = {
       id: `act_${Date.now()}`,
@@ -894,7 +904,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     };
 
     setActions((prev) => [newAction, ...prev]);
-    apiPost('/api/actions', newAction);
+    apiPost('/api/actions', {
+      ...newAction,
+      sendEmailAlert: options?.sendEmailAlert,
+      actorId: currentUser?.id,
+    });
     logAudit({ action: 'created_action', targetType: 'action', targetId: newAction.id, details: `Created action "${data.title}"` });
 
     if (data.ownerId !== currentUser?.id) {
@@ -911,7 +925,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return newAction;
   };
 
-  const updateAction = (id: string, partial: Partial<ActionItem>) => {
+  const updateAction = (
+    id: string,
+    partial: Partial<ActionItem>,
+    options?: { sendEmailAlert?: boolean }
+  ) => {
     setActions((prev) =>
       prev.map((act) => {
         if (act.id !== id) return act;
@@ -926,7 +944,11 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       })
     );
 
-    apiPatch(`/api/actions/${id}`, partial);
+    apiPatch(`/api/actions/${id}`, {
+      ...partial,
+      sendEmailAlert: options?.sendEmailAlert,
+      actorId: currentUser?.id,
+    });
     logAudit({ action: 'updated_action', targetType: 'action', targetId: id, details: `Updated action ${id}` });
   };
 

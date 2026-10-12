@@ -55,6 +55,7 @@ import {
   Table as TableIcon,
   FlaskConical,
   Briefcase,
+  Mail,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -274,6 +275,7 @@ export default function ActionsPage() {
   const [formMilestoneId, setFormMilestoneId] = useState('');
   const [formCheckpointId, setFormCheckpointId] = useState('');
   const [formContributionPercentage, setFormContributionPercentage] = useState<number | ''>('');
+  const [formEmailAlert, setFormEmailAlert] = useState(true);
 
   const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
 
@@ -293,6 +295,7 @@ export default function ActionsPage() {
     setFormMilestoneId('');
     setFormCheckpointId('');
     setFormContributionPercentage('');
+    setFormEmailAlert(true);
     setEditingAction(null);
     setIsCreateModalOpen(true);
   };
@@ -315,6 +318,7 @@ export default function ActionsPage() {
     setFormDueDate(action.dueDate || '');
     setFormCompletionComment(action.completionComment || '');
     setFormCompletionOutput(action.completionOutput || '');
+    setFormEmailAlert(true);
 
     let initialMilestoneId = action.milestoneId || '';
     if (!initialMilestoneId && action.checkpointId) {
@@ -379,46 +383,55 @@ export default function ActionsPage() {
         ? Math.min(100, Math.max(1, Math.round(Number(formContributionPercentage))))
         : undefined;
 
+    const shouldSendEmailAlert = isPIOrAdmin && formOwnerId !== currentUser.id && formEmailAlert;
+
     if (editingAction) {
-      updateAction(editingAction.id, {
-        title: formTitle.trim(),
-        notes: formNotes.trim() || undefined,
-        ownerId: formOwnerId,
-        category: formCategory,
-        subCategory: isNonResearch ? (formSubCategory || undefined) : undefined,
-        workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
-        priority: formPriority,
-        status: formStatus,
-        dueDate: formDueDate.trim() || undefined,
-        completionComment: formStatus === 'completed' ? (formCompletionComment.trim() || undefined) : undefined,
-        completionOutput: formStatus === 'completed' ? (formCompletionOutput.trim() || undefined) : undefined,
-        ...(isPIOrAdmin
-          ? {
-              milestoneId: formCheckpointId ? (formMilestoneId || undefined) : undefined,
-              checkpointId: formCheckpointId || undefined,
-              contributionPercentage: parsedPercentage,
-            }
-          : {}),
-      });
+      updateAction(
+        editingAction.id,
+        {
+          title: formTitle.trim(),
+          notes: formNotes.trim() || undefined,
+          ownerId: formOwnerId,
+          category: formCategory,
+          subCategory: isNonResearch ? (formSubCategory || undefined) : undefined,
+          workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
+          priority: formPriority,
+          status: formStatus,
+          dueDate: formDueDate.trim() || undefined,
+          completionComment: formStatus === 'completed' ? (formCompletionComment.trim() || undefined) : undefined,
+          completionOutput: formStatus === 'completed' ? (formCompletionOutput.trim() || undefined) : undefined,
+          ...(isPIOrAdmin
+            ? {
+                milestoneId: formCheckpointId ? (formMilestoneId || undefined) : undefined,
+                checkpointId: formCheckpointId || undefined,
+                contributionPercentage: parsedPercentage,
+              }
+            : {}),
+        },
+        { sendEmailAlert: shouldSendEmailAlert }
+      );
     } else {
-      createAction({
-        title: formTitle.trim(),
-        notes: formNotes.trim() || undefined,
-        ownerId: formOwnerId,
-        category: formCategory,
-        subCategory: isNonResearch ? (formSubCategory || undefined) : undefined,
-        workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
-        priority: formPriority,
-        status: formStatus,
-        dueDate: formDueDate.trim() || undefined,
-        ...(isPIOrAdmin && formCheckpointId
-          ? {
-              milestoneId: formMilestoneId || undefined,
-              checkpointId: formCheckpointId,
-              contributionPercentage: parsedPercentage,
-            }
-          : {}),
-      });
+      createAction(
+        {
+          title: formTitle.trim(),
+          notes: formNotes.trim() || undefined,
+          ownerId: formOwnerId,
+          category: formCategory,
+          subCategory: isNonResearch ? (formSubCategory || undefined) : undefined,
+          workingAreaId: isNonResearch ? undefined : formWorkingAreaId,
+          priority: formPriority,
+          status: formStatus,
+          dueDate: formDueDate.trim() || undefined,
+          ...(isPIOrAdmin && formCheckpointId
+            ? {
+                milestoneId: formMilestoneId || undefined,
+                checkpointId: formCheckpointId,
+                contributionPercentage: parsedPercentage,
+              }
+            : {}),
+        },
+        { sendEmailAlert: shouldSendEmailAlert }
+      );
     }
 
     setIsCreateModalOpen(false);
@@ -2954,6 +2967,36 @@ export default function ActionsPage() {
                       className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
+                </div>
+              )}
+
+              {/* Jira-Style Email Alert Option for Admin */}
+              {isPIOrAdmin && formOwnerId !== currentUser.id && (
+                <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                        <span>Email alert</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                        {editingAction
+                          ? 'Send an email changelog to assignee detailing what changed.'
+                          : 'Send an email notification to assignee with complete task details.'}
+                      </p>
+                    </div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={formEmailAlert}
+                      onChange={(e) => setFormEmailAlert(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-zinc-300 peer-focus:outline-hidden rounded-full peer dark:bg-zinc-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-zinc-600 peer-checked:bg-blue-600"></div>
+                  </label>
                 </div>
               )}
 
