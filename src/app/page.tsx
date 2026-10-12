@@ -13,6 +13,7 @@ import {
   ACTION_STATUS_CONFIG,
   AVAILABILITY_LABELS,
   ROLE_LABELS,
+  UserRole,
   TimelineRecord,
   TimelineRecordType,
   TIMELINE_TYPE_CONFIG,
@@ -58,6 +59,15 @@ import {
   Mail,
 } from 'lucide-react';
 import Link from 'next/link';
+
+const ROLE_ORDER: UserRole[] = [
+  'pi',
+  'research_fellow',
+  'research_engineer',
+  'research_associate',
+  'research_assistant',
+  'intern',
+];
 
 export default function ActionsPage() {
   const {
@@ -371,6 +381,35 @@ export default function ActionsPage() {
       isExceeded: grandTotal > 100,
     };
   }, [actions, formCheckpointId, editingAction, formContributionPercentage]);
+
+  // Group and sort owners by role hierarchy and name for action modal
+  const groupedOwnersByRole = useMemo(() => {
+    const candidateUsers = users.filter((u) => !u.isResigned || u.id === formOwnerId);
+
+    const groups: { key: string; label: string; members: User[] }[] = ROLE_ORDER.map((role) => {
+      const roleMembers = candidateUsers
+        .filter((u) => u.role === role)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return {
+        key: role,
+        label: ROLE_LABELS[role] || role,
+        members: roleMembers,
+      };
+    }).filter((group) => group.members.length > 0);
+
+    const otherMembers = candidateUsers
+      .filter((u) => !ROLE_ORDER.includes(u.role))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (otherMembers.length > 0) {
+      groups.push({
+        key: 'other',
+        label: 'Other Roles',
+        members: otherMembers,
+      });
+    }
+
+    return groups;
+  }, [users, formOwnerId]);
 
   // Handle Save
   const handleSaveAction = (e: React.FormEvent) => {
@@ -1609,20 +1648,31 @@ export default function ActionsPage() {
                 className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
               >
                 <option value="all">All Members</option>
-                <optgroup label="Active Team">
-                  {users.filter((u) => !u.isResigned).map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </optgroup>
+                {ROLE_ORDER.map((role) => {
+                  const roleMembers = users
+                    .filter((u) => !u.isResigned && u.role === role)
+                    .sort((a, b) => a.name.localeCompare(b.name));
+                  if (roleMembers.length === 0) return null;
+                  return (
+                    <optgroup key={role} label={ROLE_LABELS[role]}>
+                      {roleMembers.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
                 {users.some((u) => u.isResigned) && (
                   <optgroup label="Alumni / Past Contributors">
-                    {users.filter((u) => u.isResigned).map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} (Alumni)
-                      </option>
-                    ))}
+                    {users
+                      .filter((u) => u.isResigned)
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} (Alumni)
+                        </option>
+                      ))}
                   </optgroup>
                 )}
               </select>
@@ -2555,10 +2605,21 @@ export default function ActionsPage() {
                         onChange={(e) => setFormOwnerId(e.target.value)}
                         className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                       >
-                        {users.filter((u) => !u.isResigned).map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} ({ROLE_LABELS[u.role]})
-                          </option>
+                        {groupedOwnersByRole.map((group) => (
+                          <optgroup key={group.key} label={group.label}>
+                            {group.members.map((u) => {
+                              const statusSuffix =
+                                u.availabilityStatus && u.availabilityStatus !== 'active'
+                                  ? ` (${AVAILABILITY_LABELS[u.availabilityStatus]?.label || u.availabilityStatus})`
+                                  : '';
+                              const resignedSuffix = u.isResigned ? ' (Alumni)' : '';
+                              return (
+                                <option key={u.id} value={u.id}>
+                                  {u.name}{resignedSuffix}{statusSuffix}
+                                </option>
+                              );
+                            })}
+                          </optgroup>
                         ))}
                       </select>
                     ) : (
@@ -2607,10 +2668,21 @@ export default function ActionsPage() {
                         onChange={(e) => setFormOwnerId(e.target.value)}
                         className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                       >
-                        {users.filter((u) => !u.isResigned).map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} ({ROLE_LABELS[u.role]})
-                          </option>
+                        {groupedOwnersByRole.map((group) => (
+                          <optgroup key={group.key} label={group.label}>
+                            {group.members.map((u) => {
+                              const statusSuffix =
+                                u.availabilityStatus && u.availabilityStatus !== 'active'
+                                  ? ` (${AVAILABILITY_LABELS[u.availabilityStatus]?.label || u.availabilityStatus})`
+                                  : '';
+                              const resignedSuffix = u.isResigned ? ' (Alumni)' : '';
+                              return (
+                                <option key={u.id} value={u.id}>
+                                  {u.name}{resignedSuffix}{statusSuffix}
+                                </option>
+                              );
+                            })}
+                          </optgroup>
                         ))}
                       </select>
                     ) : (

@@ -536,7 +536,6 @@ export default function MembersPage() {
               <option value="research_engineer">Research Engineer</option>
               <option value="research_associate">Research Associate</option>
               <option value="research_assistant">Research Assistant</option>
-              <option value="intern">Research Intern</option>
             </select>
           </div>
         </div>
