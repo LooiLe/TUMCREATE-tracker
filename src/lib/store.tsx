@@ -973,11 +973,15 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       })
     );
 
+    const isOtherUserAction = Boolean(target.ownerId && target.ownerId !== actorId);
+
     apiPatch(`/api/actions/${id}`, {
       status: 'completed',
       completedBy: actorId,
       completionComment: comment?.trim() || undefined,
       completionOutput: output?.trim() || undefined,
+      sendEmailAlert: isOtherUserAction,
+      actorId,
     });
 
     const historyEntry: CompletionHistoryEntry = {
@@ -1029,7 +1033,13 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       })
     );
 
-    apiPatch(`/api/actions/${id}`, { status: 'in_progress' });
+    const isOtherUserAction = Boolean(target.ownerId && target.ownerId !== actorId);
+
+    apiPatch(`/api/actions/${id}`, {
+      status: 'in_progress',
+      sendEmailAlert: isOtherUserAction,
+      actorId,
+    });
 
     const historyEntry: CompletionHistoryEntry = {
       id: `ch_${Date.now()}`,
@@ -1048,6 +1058,17 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       targetId: id,
       details: `Reopened action "${target.title}"`,
     });
+
+    if (target.ownerId !== actorId) {
+      addNotification({
+        recipientId: target.ownerId,
+        type: 'status_change',
+        title: 'Action Reopened',
+        body: `${currentUser?.name || 'Someone'} reopened "${target.title}"`,
+        targetType: 'action',
+        targetId: id,
+      });
+    }
   };
 
   const toggleActionComplete = (id: string) => {

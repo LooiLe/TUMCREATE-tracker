@@ -247,10 +247,10 @@ export default function ActionsPage() {
       }
       return;
     }
-    // Only the assigned user can mark an action as completed
-    if (action.ownerId !== currentUser.id) {
+    // Only the assigned user, PI, or admin can mark an action as completed
+    if (action.ownerId !== currentUser.id && !isPIOrAdmin) {
       const ownerName = users.find((u) => u.id === action.ownerId)?.name || 'the assigned member';
-      alert(`Only ${ownerName} (the assigned owner) can mark this action as completed.`);
+      alert(`Only ${ownerName} (the assigned owner), PI, or an administrator can mark this action as completed.`);
       return;
     }
     setCompletingAction(action);

@@ -173,6 +173,24 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           });
         }
 
+        // Completion Note diff
+        if (data.completionComment) {
+          diffs.push({
+            field: 'Completion Note',
+            oldValue: 'None',
+            newValue: data.completionComment,
+          });
+        }
+
+        // Completion Deliverable / Link diff
+        if (data.completionOutput) {
+          diffs.push({
+            field: 'Completion Deliverable / Link',
+            oldValue: 'None',
+            newValue: data.completionOutput,
+          });
+        }
+
         // Resolve actor name
         const actor = actorId ? await prisma.user.findUnique({ where: { id: actorId } }) : null;
         const actorName = actor?.name || 'Administrator';
