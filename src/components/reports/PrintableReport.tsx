@@ -123,7 +123,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ data, sections
             <Layers className="w-3.5 h-3.5 text-zinc-600" />
             {numSummary}. Period Accomplishment Scorecard
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
               <div className="text-2xl font-black text-blue-900">{data.metrics.totalActions}</div>
               <div className="text-[10px] font-bold text-zinc-600 uppercase mt-0.5">Actions Done</div>
@@ -139,10 +139,6 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ data, sections
             <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
               <div className="text-2xl font-black text-purple-700">{data.metrics.questionsResolved}</div>
               <div className="text-[10px] font-bold text-zinc-600 uppercase mt-0.5">Blockers Solved</div>
-            </div>
-            <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
-              <div className="text-2xl font-black text-emerald-700">{data.metrics.events}</div>
-              <div className="text-[10px] font-bold text-zinc-600 uppercase mt-0.5">Partner Reviews</div>
             </div>
           </div>
         </div>
@@ -222,7 +218,25 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ data, sections
                       <tbody className="divide-y divide-zinc-200 bg-white">
                         {chapter.completedActions.map((act) => (
                           <tr key={act.id}>
-                            <td className="py-2.5 px-2.5 font-semibold text-zinc-900">{act.title}</td>
+                            <td className="py-2.5 px-2.5">
+                              <div className="font-semibold text-zinc-900">{act.title}</div>
+                              {act.checkpointName && (
+                                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-800 border border-purple-200 print:border-purple-300">
+                                    <Target className="w-2.5 h-2.5 text-purple-600 print:text-purple-800 shrink-0" />
+                                    <span className="truncate max-w-[280px]">
+                                      {act.milestoneName ? `${act.milestoneName} › ` : ''}
+                                      {act.checkpointName}
+                                    </span>
+                                    {act.contributionPercentage !== undefined && act.contributionPercentage !== null && (
+                                      <span className="font-bold text-purple-900 shrink-0 ml-0.5">
+                                        ({act.contributionPercentage}%)
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                            </td>
                             <td className="py-2.5 px-2.5 text-zinc-600 whitespace-nowrap">{act.ownerName}</td>
                             <td className="py-2.5 px-2.5 text-zinc-500 whitespace-nowrap">{act.completedAt}</td>
                             <td className="py-2.5 px-2.5">

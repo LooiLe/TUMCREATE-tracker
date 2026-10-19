@@ -82,7 +82,6 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     nonResearchActions: true,
     milestones: true,
     questions: true,
-    events: true,
     teamDirectory: true,
   });
 
@@ -451,7 +450,6 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                       nonResearchActions: !allOn,
                       milestones: !allOn,
                       questions: !allOn,
-                      events: !allOn,
                       teamDirectory: !allOn,
                     });
                   }}
@@ -501,20 +499,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 <label className="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                   <input
                     type="checkbox"
-                    checked={sections.events}
-                    onChange={() => toggleSection('events')}
-                    className="rounded text-blue-600"
-                  />
-                  <span>5. Partner Reviews & Demonstrations</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                  <input
-                    type="checkbox"
                     checked={sections.teamDirectory}
                     onChange={() => toggleSection('teamDirectory')}
                     className="rounded text-blue-600"
                   />
-                  <span>6. Manpower & Effort Attribution</span>
+                  <span>5. Manpower & Effort Attribution</span>
                 </label>
               </div>
             </div>

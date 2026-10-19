@@ -10,7 +10,6 @@ import {
   QuestionAnswer,
   User,
   WorkingArea,
-  isTumcInternalCategory,
 } from '@/types';
 
 export type ReportPeriodType = 'quarter' | 'year' | 'all';
@@ -22,7 +21,6 @@ export interface ReportSectionsConfig {
   nonResearchActions: boolean; // Operations, seminars, institutional collabs
   milestones: boolean; // Formal grant deliverables reached
   questions: boolean; // Technical challenges & accepted solutions
-  events: boolean; // Partner meetings & reviews
   teamDirectory: boolean; // Manpower & author attribution
 }
 
@@ -68,6 +66,11 @@ export interface WorkingAreaChapter {
     completionComment?: string;
     completionOutput?: string;
     notes?: string;
+    checkpointId?: string;
+    checkpointName?: string;
+    milestoneId?: string;
+    milestoneName?: string;
+    contributionPercentage?: number;
   }>;
 }
 
@@ -86,7 +89,6 @@ export interface ReportData {
     nonResearchActions: number;
     milestones: number;
     questionsResolved: number;
-    events: number;
   };
   workingAreaChapters: WorkingAreaChapter[];
   nonResearchActions: Array<{
@@ -116,15 +118,6 @@ export interface ReportData {
     workingAreaName: string;
     resolvedAt: string;
     solution?: string;
-  }>;
-  collaborativeEvents: Array<{
-    id: string;
-    title: string;
-    date: string;
-    categoryName: string;
-    location?: string;
-    participants: string[];
-    description?: string;
   }>;
   teamContributors: Array<{
     user: User;
@@ -229,20 +222,63 @@ export function generateReportData(
     return true;
   });
 
+  const getMilestoneCheckpoints = (m: Milestone): Array<{ id: string; name: string }> => {
+    if (!m.checkpoints) return [];
+    if (Array.isArray(m.checkpoints)) return m.checkpoints;
+    if (typeof m.checkpoints === 'string') {
+      try {
+        const parsed = JSON.parse(m.checkpoints);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
   const researchActionsList = completedActions
     .filter((a) => a.category !== 'non_research')
-    .map((a) => ({
-      id: a.id,
-      title: a.title,
-      workingAreaId: a.workingAreaId || 'general',
-      workingAreaName: a.workingAreaId ? areaMap.get(a.workingAreaId) || a.workingAreaId : 'General',
-      ownerName: userMap.get(a.ownerId) || a.ownerId,
-      completedAt: a.completedAt ? a.completedAt.split('T')[0] : '',
-      priority: a.priority.toUpperCase(),
-      completionComment: a.completionComment,
-      completionOutput: a.completionOutput,
-      notes: a.notes,
-    }))
+    .map((a) => {
+      let checkpointName: string | undefined;
+      let milestoneName: string | undefined;
+      let parentMilestoneId = a.milestoneId;
+
+      if (a.checkpointId) {
+        let parentMs = parentMilestoneId ? milestones.find((m) => m.id === parentMilestoneId) : undefined;
+        if (!parentMs) {
+          parentMs = milestones.find((m) =>
+            getMilestoneCheckpoints(m).some((cp) => cp.id === a.checkpointId)
+          );
+        }
+        if (parentMs) {
+          parentMilestoneId = parentMs.id;
+          milestoneName = parentMs.name;
+          const cpObj = getMilestoneCheckpoints(parentMs).find((cp) => cp.id === a.checkpointId);
+          checkpointName = cpObj?.name;
+        }
+      } else if (parentMilestoneId) {
+        const parentMs = milestones.find((m) => m.id === parentMilestoneId);
+        milestoneName = parentMs?.name;
+      }
+
+      return {
+        id: a.id,
+        title: a.title,
+        workingAreaId: a.workingAreaId || 'general',
+        workingAreaName: a.workingAreaId ? areaMap.get(a.workingAreaId) || a.workingAreaId : 'General',
+        ownerName: userMap.get(a.ownerId) || a.ownerId,
+        completedAt: a.completedAt ? a.completedAt.split('T')[0] : '',
+        priority: a.priority.toUpperCase(),
+        completionComment: a.completionComment,
+        completionOutput: a.completionOutput,
+        notes: a.notes,
+        checkpointId: a.checkpointId,
+        checkpointName,
+        milestoneId: parentMilestoneId,
+        milestoneName,
+        contributionPercentage: a.contributionPercentage ?? undefined,
+      };
+    })
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
 
   const nonResearchActionsList = completedActions
@@ -371,34 +407,7 @@ export function generateReportData(
       };
     });
 
-  // 6. Filter Past Events
-  const pastEventsList = calendarEvents
-    .filter((e) => {
-      if (new Date(e.startAt).getTime() > Date.now()) return false;
-      if (!matchesDate(e.startAt)) return false;
-      const cat = calendarCategories.find((c) => c.id === e.categoryId);
-      if (
-        isTumcInternalCategory(cat?.name) ||
-        isTumcInternalCategory(e.categoryId) ||
-        isTumcInternalCategory((e as any).subCategory)
-      ) {
-        return false;
-      }
-      if (!matchesMember(e.createdBy, e.participantIds)) return false;
-      return true;
-    })
-    .map((e) => ({
-      id: e.id,
-      title: e.title,
-      date: e.startAt.split('T')[0],
-      categoryName: categoryMap.get(e.categoryId) || 'Event',
-      location: e.location || (e.meetingUrl ? 'Online Meeting' : undefined),
-      participants: (e.participantIds || []).map((id) => userMap.get(id) || id),
-      description: e.description,
-    }))
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  // 7. Team Contributor Attribution
+  // 6. Team Contributor Attribution
   const teamContributors = users
     .filter((u) => {
       if (config.memberId !== 'all') return u.id === config.memberId;
@@ -449,13 +458,11 @@ export function generateReportData(
       nonResearchActions: nonResearchActionsList.length,
       milestones: milestonesAchievedList.length,
       questionsResolved: resolvedQuestionsList.length,
-      events: pastEventsList.length,
     },
     workingAreaChapters,
     nonResearchActions: nonResearchActionsList,
     milestonesAchieved: milestonesAchievedList,
     resolvedQuestions: resolvedQuestionsList,
-    collaborativeEvents: pastEventsList,
     teamContributors,
   };
 }
@@ -688,10 +695,6 @@ export function exportReportToWord(data: ReportData, filename?: string) {
             <span class="metric-val">${data.metrics.questionsResolved}</span>
             <span class="metric-lbl">Blockers Solved</span>
           </td>
-          <td>
-            <span class="metric-val">${data.metrics.events}</span>
-            <span class="metric-lbl">Partner Reviews</span>
-          </td>
         </tr>
       </table>
 
@@ -748,7 +751,24 @@ export function exportReportToWord(data: ReportData, filename?: string) {
                 .map(
                   (a) => `
                 <tr>
-                  <td><strong>${a.title}</strong></td>
+                  <td>
+                    <strong>${a.title}</strong>
+                    ${
+                      a.checkpointName
+                        ? `
+                      <div style="margin-top: 3pt; font-size: 8pt; color: #5B21B6;">
+                        <span style="background-color: #F3E8FF; padding: 1.5pt 4pt; border-radius: 2pt; font-weight: bold; border: 1px solid #E9D5FF;">
+                          🎯 ${a.milestoneName ? `${a.milestoneName} &rsaquo; ` : ''}${a.checkpointName}${
+                            a.contributionPercentage !== undefined && a.contributionPercentage !== null
+                              ? ` (${a.contributionPercentage}% contribution)`
+                              : ''
+                          }
+                        </span>
+                      </div>
+                    `
+                        : ''
+                    }
+                  </td>
                   <td>${a.ownerName}</td>
                   <td>${a.completedAt}</td>
                   <td>
@@ -915,8 +935,7 @@ export function exportReportToMarkdown(data: ReportData): string {
   md += `| Total Actions Completed | **${data.metrics.totalActions}** |\n`;
   md += `| Research Track Deliverables | **${data.metrics.researchActions}** |\n`;
   md += `| Milestones Reached | **${data.metrics.milestones}** |\n`;
-  md += `| Technical Blockers Solved | **${data.metrics.questionsResolved}** |\n`;
-  md += `| Reviews & Events Held | **${data.metrics.events}** |\n\n`;
+  md += `| Technical Blockers Solved | **${data.metrics.questionsResolved}** |\n\n`;
 
   if (data.workingAreaChapters.length > 0) {
     md += `## ${mdNumChapters}. Progress by Work Package & Research Track\n\n`;
@@ -934,7 +953,14 @@ export function exportReportToMarkdown(data: ReportData): string {
         md += `| Deliverable | Lead | Date | Findings & Output |\n|---|---|---|---|\n`;
         chapter.completedActions.forEach((a) => {
           const note = a.completionComment ? `*${a.completionComment}*` : 'Completed as planned';
-          md += `| **${a.title}** | ${a.ownerName} | ${a.completedAt} | ${note} |\n`;
+          const cpTag = a.checkpointName
+            ? `<br/>*🎯 ${a.milestoneName ? `${a.milestoneName} › ` : ''}${a.checkpointName}${
+                a.contributionPercentage !== undefined && a.contributionPercentage !== null
+                  ? ` (${a.contributionPercentage}%)`
+                  : ''
+              }*`
+            : '';
+          md += `| **${a.title}**${cpTag} | ${a.ownerName} | ${a.completedAt} | ${note} |\n`;
         });
         md += `\n`;
       }
@@ -965,9 +991,12 @@ export function exportReportToCSV(data: ReportData, filename?: string) {
     'Section',
     'Work Package / Category',
     'Deliverable / Title',
+    'Linked Milestone',
+    'Linked Checkpoint',
+    'Contribution %',
     'Lead Researcher',
     'Completion Date',
-    'Status / Health',
+    'Priority / Health',
     'Scientific Findings / Solution',
   ];
 
@@ -985,6 +1014,9 @@ export function exportReportToCSV(data: ReportData, filename?: string) {
         'Work Package Actions',
         chapter.name,
         a.title,
+        a.milestoneName || '',
+        a.checkpointName || '',
+        a.contributionPercentage !== undefined && a.contributionPercentage !== null ? `${a.contributionPercentage}%` : '',
         a.ownerName,
         a.completedAt,
         a.priority,
@@ -999,6 +1031,9 @@ export function exportReportToCSV(data: ReportData, filename?: string) {
       'Operations & Collabs',
       a.subCategory,
       a.title,
+      '-',
+      '-',
+      '-',
       a.ownerName,
       a.completedAt,
       a.priority,
@@ -1012,11 +1047,13 @@ export function exportReportToCSV(data: ReportData, filename?: string) {
       'Technical Blockers',
       q.workingAreaName,
       q.title,
+      '-',
+      '-',
+      '-',
       q.askerName,
       q.resolvedAt,
       'RESOLVED',
       q.solution || '',
-      '',
     ]);
   });
 
