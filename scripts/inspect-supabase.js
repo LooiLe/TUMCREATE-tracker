@@ -9,12 +9,12 @@ async function inspectSupabase() {
       'actions',
       'kpis',
       'milestones',
-      'calendar_events',
+      'events',
       'calendar_categories',
       'questions',
       'question_answers',
       'notifications',
-      'audit_logs',
+      'audit_log',
       'otp_codes',
     ];
 

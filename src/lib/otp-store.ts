@@ -20,6 +20,18 @@ export function generateNumericOtp(): string {
 export async function getRemainingCooldown(email: string): Promise<number> {
   try {
     const cleanEmail = email.trim().toLowerCase();
+
+    // Check hourly volume limit (max 5 OTPs per hour)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const countRows = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT count(*) as total FROM otp_codes WHERE email = $1 AND created_at > $2`,
+      cleanEmail,
+      oneHourAgo
+    );
+    if (countRows && countRows[0] && Number(countRows[0].total) >= 5) {
+      return 300; // 5-minute freeze if 5 or more codes requested in the past hour
+    }
+
     const rows = await prisma.$queryRawUnsafe<any[]>(
       `SELECT created_at FROM otp_codes WHERE email = $1 ORDER BY created_at DESC LIMIT 1`,
       cleanEmail

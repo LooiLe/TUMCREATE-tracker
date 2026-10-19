@@ -59,6 +59,10 @@ import {
   Mail,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useToast } from '@/components/common/Toast';
+import { ActionCompletionModal } from '@/components/actions/ActionCompletionModal';
+import { ActionDeleteModal } from '@/components/actions/ActionDeleteModal';
+import { ReportModal } from '@/components/reports/ReportModal';
 
 const ROLE_ORDER: UserRole[] = [
   'pi',
@@ -86,6 +90,8 @@ export default function ActionsPage() {
     getTimelineRecords,
     getTimelineQuarters,
   } = useStore();
+  const toast = useToast();
+  const isPIOrAdmin = currentUser?.role === 'pi' || !!currentUser?.isAdministrator;
 
   // Filters & Views
   const [searchQuery, setSearchQuery] = useState('');
@@ -116,6 +122,7 @@ export default function ActionsPage() {
   const [archiveSortOrder, setArchiveSortOrder] = useState<'desc' | 'asc'>('desc');
   const [archiveViewMode, setArchiveViewMode] = useState<'table' | 'timeline'>('table');
   const [selectedRecordForDetail, setSelectedRecordForDetail] = useState<TimelineRecord | null>(null);
+  const [showArchiveReportModal, setShowArchiveReportModal] = useState(false);
 
   // Fetch all records for the selected archive quarter (excluding events with subcategory "TUMC - Internal")
   const rawArchiveRecords = useMemo(() => {
@@ -211,8 +218,6 @@ export default function ActionsPage() {
 
   // Completion Modal State
   const [completingAction, setCompletingAction] = useState<ActionItem | null>(null);
-  const [completionNote, setCompletionNote] = useState('');
-  const [completionOutput, setCompletionOutput] = useState('');
 
   // Action Detail Modal State
   const [selectedActionForDetail, setSelectedActionForDetail] = useState<ActionItem | null>(null);
@@ -242,32 +247,19 @@ export default function ActionsPage() {
     if (action.status === 'completed') {
       if (isPIOrAdmin || action.ownerId === currentUser.id) {
         reopenAction(action.id);
+        toast.info('Action reopened', `"${action.title}" is now back in To-Do`);
       } else {
-        alert('Only the action owner, PI, or an administrator can reopen this action.');
+        toast.warning('Permission denied', 'Only the action owner, PI, or an administrator can reopen this action.');
       }
       return;
     }
     // Only the assigned user, PI, or admin can mark an action as completed
     if (action.ownerId !== currentUser.id && !isPIOrAdmin) {
       const ownerName = users.find((u) => u.id === action.ownerId)?.name || 'the assigned member';
-      alert(`Only ${ownerName} (the assigned owner), PI, or an administrator can mark this action as completed.`);
+      toast.warning('Permission denied', `Only ${ownerName} (the assigned owner), PI, or an administrator can mark this action as completed.`);
       return;
     }
     setCompletingAction(action);
-    setCompletionNote('');
-    setCompletionOutput('');
-  };
-
-  const handleConfirmCompletion = (withNote: boolean) => {
-    if (!completingAction) return;
-    if (withNote) {
-      completeAction(completingAction.id, completionNote, completionOutput);
-    } else {
-      completeAction(completingAction.id);
-    }
-    setCompletingAction(null);
-    setCompletionNote('');
-    setCompletionOutput('');
   };
 
   // Form State
@@ -286,8 +278,6 @@ export default function ActionsPage() {
   const [formCheckpointId, setFormCheckpointId] = useState('');
   const [formContributionPercentage, setFormContributionPercentage] = useState<number | ''>('');
   const [formEmailAlert, setFormEmailAlert] = useState(true);
-
-  const isPIOrAdmin = currentUser.role === 'pi' || currentUser.isAdministrator;
 
   // Open Create Modal (Supports specifying default category: 'research' or 'non_research')
   const handleOpenCreateModal = (defaultCategory: ActionCategory = 'research') => {
@@ -314,7 +304,7 @@ export default function ActionsPage() {
   const handleOpenEditModal = (action: ActionItem) => {
     // Permission check: PI/Admin or Action Owner
     if (!isPIOrAdmin && action.ownerId !== currentUser.id) {
-      alert('You can only edit actions assigned to you.');
+      toast.warning('Permission denied', 'You can only edit actions assigned to you.');
       return;
     }
     setFormTitle(action.title);
@@ -2183,10 +2173,21 @@ export default function ActionsPage() {
                           <button
                             type="button"
                             onClick={() => setArchiveSortOrder(archiveSortOrder === 'desc' ? 'asc' : 'desc')}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                           >
                             <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
                             <span>{archiveSortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
+                          </button>
+
+                          {/* Export Quarter Report Button */}
+                          <button
+                            type="button"
+                            onClick={() => setShowArchiveReportModal(true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 font-semibold transition-colors cursor-pointer shadow-xs text-xs"
+                            title="Generate and export formal progress report for this quarter"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            <span>Export Quarter Report</span>
                           </button>
                         </div>
                       </div>
@@ -2449,87 +2450,21 @@ export default function ActionsPage() {
       </div>
 
       {/* Action Completion Modal */}
-      {completingAction && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                  Complete Action
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Record optional progress notes and deliverables for quarterly project tracking.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl border border-zinc-200/70 dark:border-zinc-800 text-xs mb-4">
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{completingAction.title}</span>
-              <div className="text-zinc-500 dark:text-zinc-400 text-[11px] mt-0.5">
-                Assigned to {users.find((u) => u.id === completingAction.ownerId)?.name || 'Member'}
-              </div>
-            </div>
-
-            <div className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Progress Note / Accomplishment (Optional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={completionNote}
-                  onChange={(e) => setCompletionNote(e.target.value)}
-                  placeholder="e.g. Completed benchmark testing and verified <18ms latency across test cases..."
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Output / Deliverable Link (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={completionOutput}
-                  onChange={(e) => setCompletionOutput(e.target.value)}
-                  placeholder="e.g. PR #48, Report PDF v1.2, or test suite log URL"
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setCompletingAction(null)}
-                  className="w-full sm:w-auto px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg"
-                >
-                  Cancel
-                </button>
-
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => handleConfirmCompletion(false)}
-                    className="w-full sm:w-auto px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-lg"
-                  >
-                    Complete without Note
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleConfirmCompletion(true)}
-                    className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm"
-                  >
-                    Save & Complete
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ActionCompletionModal
+        action={completingAction}
+        users={users}
+        onClose={() => setCompletingAction(null)}
+        onConfirm={(withNote, note, output) => {
+          if (!completingAction) return;
+          if (withNote) {
+            completeAction(completingAction.id, note, output);
+          } else {
+            completeAction(completingAction.id);
+          }
+          toast.success('Action completed', `"${completingAction.title}" marked as completed`);
+          setCompletingAction(null);
+        }}
+      />
 
       {/* Create / Edit Action Modal */}
       {isCreateModalOpen && (
@@ -3615,96 +3550,32 @@ export default function ActionsPage() {
       })()}
 
       {/* Delete Action Confirmation Modal */}
-      {actionToDelete && (
-        <div
-          className="fixed inset-0 z-70 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-          onClick={() => setActionToDelete(null)}
-        >
-          <div
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-150 relative overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 shadow-inner">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                  Delete Action?
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                  Are you sure you want to delete this action? This will permanently remove the action from the tracker.
-                </p>
+      {/* Action Deletion Modal */}
+      <ActionDeleteModal
+        action={actionToDelete}
+        users={users}
+        getAreaInfo={getAreaInfo}
+        onClose={() => setActionToDelete(null)}
+        onConfirm={() => {
+          if (!actionToDelete) return;
+          deleteAction(actionToDelete.id);
+          toast.success('Action deleted', `"${actionToDelete.title}" has been deleted`);
+          if (selectedActionForDetail?.id === actionToDelete.id) {
+            setSelectedActionForDetail(null);
+          }
+          if (selectedRecordForDetail?.rawRecord && (selectedRecordForDetail.rawRecord as ActionItem).id === actionToDelete.id) {
+            setSelectedRecordForDetail(null);
+          }
+          setActionToDelete(null);
+        }}
+      />
 
-                {/* Action Details Card */}
-                <div className="mt-3.5 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/80">
-                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white leading-snug break-words">
-                    {actionToDelete.title}
-                  </h4>
-                  {actionToDelete.notes && (
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
-                      {actionToDelete.notes}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {(() => {
-                      const owner = users.find((u) => u.id === actionToDelete.ownerId);
-                      return owner ? (
-                        <div className="flex items-center gap-1 text-zinc-600 dark:text-zinc-300 font-medium">
-                          <UserIcon className="w-3 h-3 text-zinc-400 shrink-0" />
-                          <span>{owner.name}</span>
-                        </div>
-                      ) : null;
-                    })()}
-                    {(() => {
-                      const area = getAreaInfo(actionToDelete.workingAreaId);
-                      return area ? (
-                        <div className="flex items-center gap-1 text-purple-600 dark:text-purple-400 font-medium">
-                          <Layers className="w-3 h-3 shrink-0" />
-                          <span>{area.name}</span>
-                        </div>
-                      ) : null;
-                    })()}
-                    {actionToDelete.dueDate && (
-                      <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
-                        <Calendar className="w-3 h-3 text-zinc-400 shrink-0" />
-                        <span>Due: {actionToDelete.dueDate}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setActionToDelete(null)}
-                className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 rounded-lg cursor-pointer transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  deleteAction(actionToDelete.id);
-                  if (selectedActionForDetail?.id === actionToDelete.id) {
-                    setSelectedActionForDetail(null);
-                  }
-                  if (selectedRecordForDetail?.rawRecord && (selectedRecordForDetail.rawRecord as ActionItem).id === actionToDelete.id) {
-                    setSelectedRecordForDetail(null);
-                  }
-                  setActionToDelete(null);
-                }}
-                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Action</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Quarterly / Annual Report Modal */}
+      <ReportModal
+        isOpen={showArchiveReportModal}
+        onClose={() => setShowArchiveReportModal(false)}
+        initialQuarter={selectedArchiveQuarter !== 'all' ? selectedArchiveQuarter : undefined}
+      />
     </div>
   );
 }

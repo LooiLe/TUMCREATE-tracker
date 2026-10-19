@@ -155,6 +155,11 @@ model ActionItem {
   workingArea   WorkingArea?   @relation(fields: [workingAreaId], references: [id], onDelete: SetNull)
   questions     Question[]
 
+  @@index([ownerId])
+  @@index([workingAreaId])
+  @@index([status])
+  @@index([milestoneId])
+  @@index([createdAt])
   @@map("actions")
 }
 
@@ -202,6 +207,10 @@ model Milestone {
   workingArea   WorkingArea?    @relation(fields: [workingAreaId], references: [id], onDelete: SetNull)
   questions     Question[]
 
+  @@index([kpiId])
+  @@index([workingAreaId])
+  @@index([ownerId])
+  @@index([status])
   @@map("milestones")
 }
 
@@ -245,6 +254,8 @@ model CalendarEvent {
   category       CalendarCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   creator        User             @relation("EventCreator", fields: [createdBy], references: [id], onDelete: Restrict)
 
+  @@index([categoryId])
+  @@index([createdBy])
   @@map("events")
 }
 
@@ -270,6 +281,9 @@ model Question {
   milestone        Milestone?       @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   answers          QuestionAnswer[]
 
+  @@index([askerId])
+  @@index([workingAreaId])
+  @@index([status])
   @@map("questions")
 }
 
@@ -304,6 +318,7 @@ model Notification {
   // Relationships
   recipient   User      @relation("UserNotification", fields: [recipientId], references: [id], onDelete: Cascade)
 
+  @@index([recipientId, isRead])
   @@map("notifications")
 }
 
@@ -319,6 +334,8 @@ model AuditLog {
   // Relationships
   actor      User?    @relation("UserAudit", fields: [actorId], references: [id], onDelete: SetNull)
 
+  @@index([actorId])
+  @@index([timestamp])
   @@map("audit_log")
 }
 

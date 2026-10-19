@@ -15,3 +15,59 @@ body {
   background-color: #fafafa;
   color: #18181b;
 }
+
+@media print {
+  @page {
+    size: auto;
+    margin: 15mm;
+  }
+  html, body {
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #printable-report, #printable-report * {
+    visibility: visible;
+  }
+  #printable-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+  #printable-report div,
+  #printable-report table,
+  #printable-report tbody,
+  #printable-report tr {
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+  }
+  /* Reset modal overlays during printing so they do not create scroll containers */
+  .fixed {
+    position: static !important;
+    overflow: visible !important;
+  }
+  /* Completely disable scrollbars during printing */
+  * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+    overflow-clip-margin: unset !important;
+  }
+  ::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+}

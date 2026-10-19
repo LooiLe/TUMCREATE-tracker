@@ -59,6 +59,7 @@ import {
   Mail,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useToast } from '@/components/common/Toast';
 
 const ROLE_ORDER: UserRole[] = [
   'pi',
@@ -102,6 +103,7 @@ export default function KPIsPage() {
     reorderMilestoneCheckpoint,
     moveMilestoneCheckpoint,
   } = useStore();
+  const toast = useToast();
 
   // Working Area Modal (Level 1)
   const [isWorkingAreaModalOpen, setIsWorkingAreaModalOpen] = useState(false);
@@ -249,7 +251,7 @@ export default function KPIsPage() {
   // Open Edit Modal (Supports active and completed actions)
   const handleOpenEditModal = (action: ActionItem) => {
     if (!isPIOrAdmin && action.ownerId !== currentUser?.id) {
-      alert('You can only edit actions assigned to you.');
+      toast.warning('Permission denied', 'You can only edit actions assigned to you.');
       return;
     }
     setFormTitle(action.title);
@@ -346,7 +348,7 @@ export default function KPIsPage() {
   const handleSaveAction = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) {
-      alert('Please enter an action title');
+      toast.warning('Missing Title', 'Please enter an action title');
       return;
     }
     if (!editingAction) return;
@@ -388,14 +390,15 @@ export default function KPIsPage() {
     if (action.status === 'completed') {
       if (isPIOrAdmin || action.ownerId === currentUser?.id) {
         reopenAction(action.id);
+        toast.info('Action reopened', `"${action.title}" is now back in To-Do`);
       } else {
-        alert('Only the action owner, PI, or an administrator can reopen this action.');
+        toast.warning('Permission denied', 'Only the action owner, PI, or an administrator can reopen this action.');
       }
       return;
     }
     if (action.ownerId !== currentUser?.id && !isPIOrAdmin) {
       const ownerName = users.find((u) => u.id === action.ownerId)?.name || 'the assigned member';
-      alert(`Only ${ownerName} (the assigned owner) can mark this action as completed.`);
+      toast.warning('Permission denied', `Only ${ownerName} (the assigned owner) can mark this action as completed.`);
       return;
     }
     setCompletingAction(action);

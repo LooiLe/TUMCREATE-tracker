@@ -34,9 +34,11 @@ import {
   Trash2,
   UserCog,
   Smile,
-  Layers
+  Layers,
+  FileText
 } from 'lucide-react';
 import { AVAILABILITY_LABELS, AvailabilityStatus, ROLE_LABELS, UserRole, User } from '@/types';
+import { ReportModal } from '@/components/reports/ReportModal';
 
 const AVATAR_PRESETS = [
   { label: 'Executive / PI', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=250&auto=format&fit=crop&q=80' },
@@ -73,6 +75,7 @@ export function Header() {
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -287,7 +290,6 @@ export function Header() {
             {/* Right Actions */}
             {!isLoginPage && (
               <div className="flex items-center gap-1.5 sm:gap-2">
-
                 {/* Export Dropdown */}
                 <div className="relative">
                   <button
@@ -299,20 +301,33 @@ export function Header() {
                   </button>
 
                   {showExportMenu && (
-                    <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 py-1.5 z-50 text-xs animate-in fade-in zoom-in-95">
+                    <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 py-1.5 z-50 text-xs animate-in fade-in zoom-in-95">
                       <div className="px-3 py-1 font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider text-[10px]">
-                        Export Data
+                        Reporting & Export
                       </div>
                       <button
+                        onClick={() => { setShowReportModal(true); setShowExportMenu(false); }}
+                        className="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-between text-blue-700 dark:text-blue-300 font-semibold transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                          <span>Progress Report</span>
+                        </div>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold uppercase">
+                          Word / PDF
+                        </span>
+                      </button>
+                      <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+                      <button
                         onClick={() => { exportActionsCSV(); setShowExportMenu(false); }}
-                        className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 text-zinc-700 dark:text-zinc-300"
+                        className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 text-zinc-700 dark:text-zinc-300 cursor-pointer"
                       >
                         <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Actions (CSV)</span>
                       </button>
                       <button
                         onClick={() => { exportWorkspaceJSON(); setShowExportMenu(false); }}
-                        className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 text-zinc-700 dark:text-zinc-300"
+                        className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 text-zinc-700 dark:text-zinc-300 cursor-pointer"
                       >
                         <FileJson className="w-3.5 h-3.5 text-amber-600" />
                         <span>Full Workspace (JSON)</span>
@@ -1065,6 +1080,12 @@ export function Header() {
           </div>
         </div>
       )}
+
+      {/* Quarterly & Annual Progress Report Modal */}
+      <ReportModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+      />
     </>
   );
 }
