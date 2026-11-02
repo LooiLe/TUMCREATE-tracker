@@ -390,7 +390,7 @@ export interface CompletionHistoryEntry {
   createdAt: string;
 }
 
-export type TimelineRecordType = 'action' | 'milestone' | 'question' | 'event';
+export type TimelineRecordType = 'action' | 'milestone' | 'question' | 'event' | 'expired_action';
 
 export interface TimelineRecord {
   id: string;
@@ -419,6 +419,12 @@ export const TIMELINE_TYPE_CONFIG: Record<
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
     iconName: 'CheckSquare',
     color: '#10B981',
+  },
+  expired_action: {
+    label: 'Expired / Invalid',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800',
+    iconName: 'AlertOctagon',
+    color: '#EF4444',
   },
   milestone: {
     label: 'Milestone Reached',

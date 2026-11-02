@@ -1310,6 +1310,30 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         });
       });
 
+    // 5. Expired / Invalid Actions
+    actions
+      .filter((a) => a.status === 'expired')
+      .forEach((a) => {
+        const date = a.dueDate || a.updatedAt || a.createdAt;
+        const quarter = getQuarterFromDate(date);
+        records.push({
+          id: `tl_exp_${a.id}`,
+          type: 'expired_action',
+          title: a.title,
+          date,
+          quarter,
+          actorId: a.ownerId,
+          workingAreaId: a.workingAreaId,
+          category: a.category || 'research',
+          subCategory: a.subCategory,
+          details: a.notes,
+          comment: a.dueDate ? `Expired past deadline: ${a.dueDate}` : 'Expired past deadline',
+          output: undefined,
+          rawRecord: a,
+          linkUrl: `/?highlight=${a.id}`,
+        });
+      });
+
     const sorted = records.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     if (targetQuarter && targetQuarter !== 'all') {
