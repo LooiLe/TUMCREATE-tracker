@@ -244,6 +244,8 @@ export function formatStatusLabel(status?: string | null): string {
       return 'Blocked';
     case 'completed':
       return 'Completed';
+    case 'expired':
+      return 'Expired';
     default:
       return status;
   }
@@ -290,6 +292,8 @@ function getStatusColor(status?: string | null): { bg: string; text: string; bor
       return { bg: '#dbeafe', text: '#1e40af', border: '#93c5fd' };
     case 'blocked':
       return { bg: '#fee2e2', text: '#991b1b', border: '#fca5a5' };
+    case 'expired':
+      return { bg: '#fef2f2', text: '#b91c1c', border: '#fca5a5' };
     case 'todo':
     default:
       return { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' };

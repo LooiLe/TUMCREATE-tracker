@@ -100,7 +100,7 @@ export const PRIORITY_CONFIG: Record<ActionPriority, { label: string; badgeClass
   },
 };
 
-export type ActionStatus = 'todo' | 'in_progress' | 'blocked' | 'completed';
+export type ActionStatus = 'todo' | 'in_progress' | 'blocked' | 'completed' | 'expired';
 
 export const ACTION_STATUS_CONFIG: Record<ActionStatus, { label: string; badgeClass: string }> = {
   todo: {
@@ -118,6 +118,10 @@ export const ACTION_STATUS_CONFIG: Record<ActionStatus, { label: string; badgeCl
   completed: {
     label: 'Completed',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  },
+  expired: {
+    label: 'Expired',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800',
   },
 };
 

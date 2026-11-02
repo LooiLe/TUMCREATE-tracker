@@ -25,7 +25,7 @@ const sqlStatements = [
   END $$;`,
 
   `DO $$ BEGIN
-    CREATE TYPE "ActionStatus" AS ENUM ('todo', 'in_progress', 'blocked', 'completed');
+    CREATE TYPE "ActionStatus" AS ENUM ('todo', 'in_progress', 'blocked', 'completed', 'expired');
   EXCEPTION
     WHEN duplicate_object THEN null;
   END $$;`,

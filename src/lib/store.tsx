@@ -268,7 +268,20 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved) {
         try {
           const parsed: ActionItem[] = JSON.parse(saved);
-          return Array.isArray(parsed) ? parsed : [];
+          if (Array.isArray(parsed)) {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const todayStr = `${year}-${month}-${day}`;
+            return parsed.map((a) => {
+              if (a.dueDate && a.dueDate < todayStr && a.status !== 'completed') {
+                return { ...a, status: 'expired' as ActionStatus };
+              }
+              return a;
+            });
+          }
+          return [];
         } catch (e) { console.error(e); }
       }
     }
@@ -428,6 +441,35 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return { reconciled, changed, activatedNames };
   };
 
+  // Helper to reconcile overdue actions
+  const reconcileOverdueActions = (actionList: ActionItem[]) => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
+
+    let changed = false;
+    const expiredTitles: string[] = [];
+    const expiredIds: string[] = [];
+
+    const reconciled = actionList.map((a) => {
+      if (a.dueDate && a.dueDate < todayStr && a.status !== 'completed' && a.status !== 'expired') {
+        changed = true;
+        expiredTitles.push(a.title);
+        expiredIds.push(a.id);
+        return {
+          ...a,
+          status: 'expired' as ActionStatus,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return a;
+    });
+
+    return { reconciled, changed, expiredTitles, expiredIds };
+  };
+
   const applySyncPayload = (payload: any) => {
     if (!payload?.success || !payload?.data) return;
     const d = payload.data;
@@ -458,8 +500,14 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }
     if (Array.isArray(d.workingAreas)) setWorkingAreas(d.workingAreas);
     if (Array.isArray(d.actions)) {
-      setActions(d.actions);
-      const existingActionIds = new Set((d.actions as ActionItem[]).map((a) => a.id));
+      const { reconciled, changed, expiredIds } = reconcileOverdueActions(d.actions);
+      setActions(reconciled);
+      if (changed && expiredIds.length > 0) {
+        expiredIds.forEach((id) => {
+          apiPatch(`/api/actions/${id}`, { status: 'expired' });
+        });
+      }
+      const existingActionIds = new Set((reconciled as ActionItem[]).map((a) => a.id));
       setCompletionHistory((prev) => prev.filter((ch) => existingActionIds.has(ch.actionId)));
     }
     if (Array.isArray(d.kpis)) setKpis(d.kpis);
@@ -541,6 +589,25 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             });
           });
 
+          return reconciled;
+        }
+        return prev;
+      });
+
+      setActions((prev) => {
+        const { reconciled, changed, expiredIds, expiredTitles } = reconcileOverdueActions(prev);
+        if (changed) {
+          expiredIds.forEach((id) => {
+            apiPatch(`/api/actions/${id}`, { status: 'expired' });
+          });
+          expiredTitles.forEach((title) => {
+            logAudit({
+              action: 'auto_expired_action',
+              targetType: 'action',
+              targetId: 'system',
+              details: `Action "${title}" reached its deadline and was automatically marked as expired`,
+            });
+          });
           return reconciled;
         }
         return prev;
@@ -884,6 +951,15 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     options?: { sendEmailAlert?: boolean }
   ) => {
     const isNonResearch = data.category === 'non_research';
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
+
+    const isPastDeadline = Boolean(data.dueDate && data.dueDate < todayStr && data.status !== 'completed');
+    const initialStatus: ActionStatus = isPastDeadline ? 'expired' : (data.status || 'todo');
+
     const newAction: ActionItem = {
       id: `act_${Date.now()}`,
       title: data.title,
@@ -893,7 +969,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       subCategory: isNonResearch ? data.subCategory : undefined,
       workingAreaId: isNonResearch ? undefined : data.workingAreaId,
       priority: data.priority,
-      status: data.status || 'todo',
+      status: initialStatus,
       dueDate: data.dueDate,
       checkpointId: data.checkpointId,
       milestoneId: data.milestoneId,
@@ -930,14 +1006,37 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     partial: Partial<ActionItem>,
     options?: { sendEmailAlert?: boolean }
   ) => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
+
+    let computedStatus = partial.status;
+
     setActions((prev) =>
       prev.map((act) => {
         if (act.id !== id) return act;
-        const updated = { ...act, ...partial, updatedAt: new Date().toISOString() };
-        if (partial.status === 'completed' && act.status !== 'completed') {
+
+        const targetDueDate = partial.dueDate !== undefined ? partial.dueDate : act.dueDate;
+        let targetStatus = partial.status !== undefined ? partial.status : act.status;
+
+        // If action is overdue and not completed, its status automatically becomes expired
+        if (targetDueDate && targetDueDate < todayStr && targetStatus !== 'completed') {
+          targetStatus = 'expired';
+          computedStatus = 'expired';
+        }
+
+        const updated: ActionItem = {
+          ...act,
+          ...partial,
+          status: targetStatus,
+          updatedAt: new Date().toISOString(),
+        };
+        if (targetStatus === 'completed' && act.status !== 'completed') {
           updated.completedAt = new Date().toISOString();
           updated.completedBy = currentUser?.id;
-        } else if (partial.status && partial.status !== 'completed') {
+        } else if (targetStatus !== 'completed') {
           updated.completedAt = undefined;
         }
         return updated;
@@ -946,6 +1045,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
     apiPatch(`/api/actions/${id}`, {
       ...partial,
+      ...(computedStatus !== undefined ? { status: computedStatus } : {}),
       sendEmailAlert: options?.sendEmailAlert,
       actorId: currentUser?.id,
     });

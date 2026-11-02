@@ -111,6 +111,19 @@ export async function GET() {
     ]);
 
     const todayStr = new Date().toISOString().split('T')[0];
+
+    // Auto-expire overdue actions that are past their deadline and not yet completed
+    const overdueActionIds = dbActions
+      .filter((a) => a.dueDate && a.dueDate < todayStr && a.status !== 'completed' && a.status !== 'expired')
+      .map((a) => a.id);
+
+    if (overdueActionIds.length > 0) {
+      await prisma.actionItem.updateMany({
+        where: { id: { in: overdueActionIds } },
+        data: { status: 'expired' },
+      }).catch((e) => console.error('[AutoExpire Actions Error]', e));
+    }
+
     const users = dbUsers.map((u) => {
       const isExpired = !!(u.returnDate && u.returnDate <= todayStr && u.availabilityStatus !== 'active');
       return {
@@ -143,28 +156,32 @@ export async function GET() {
       updatedAt: w.updatedAt.toISOString(),
     }));
 
-    const actions = dbActions.map((a) => ({
-      id: a.id,
-      title: a.title,
-      notes: a.notes || undefined,
-      ownerId: a.ownerId,
-      category: (a as any).category || 'research',
-      subCategory: (a as any).subCategory || undefined,
-      workingAreaId: a.workingAreaId || undefined,
-      priority: a.priority,
-      status: a.status,
-      dueDate: a.dueDate || undefined,
-      createdBy: a.createdBy,
-      createdAt: a.createdAt.toISOString(),
-      updatedAt: a.updatedAt.toISOString(),
-      completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
-      completedBy: a.completedBy || undefined,
-      completionComment: a.completionComment || undefined,
-      completionOutput: a.completionOutput || undefined,
-      checkpointId: (a as any).checkpointId || undefined,
-      milestoneId: (a as any).milestoneId || undefined,
-      contributionPercentage: (a as any).contributionPercentage ?? undefined,
-    }));
+    const actions = dbActions.map((a) => {
+      const isPastDeadline = Boolean(a.dueDate && a.dueDate < todayStr && a.status !== 'completed');
+      const resolvedStatus = isPastDeadline ? 'expired' : a.status;
+      return {
+        id: a.id,
+        title: a.title,
+        notes: a.notes || undefined,
+        ownerId: a.ownerId,
+        category: (a as any).category || 'research',
+        subCategory: (a as any).subCategory || undefined,
+        workingAreaId: a.workingAreaId || undefined,
+        priority: a.priority,
+        status: resolvedStatus,
+        dueDate: a.dueDate || undefined,
+        createdBy: a.createdBy,
+        createdAt: a.createdAt.toISOString(),
+        updatedAt: a.updatedAt.toISOString(),
+        completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
+        completedBy: a.completedBy || undefined,
+        completionComment: a.completionComment || undefined,
+        completionOutput: a.completionOutput || undefined,
+        checkpointId: (a as any).checkpointId || undefined,
+        milestoneId: (a as any).milestoneId || undefined,
+        contributionPercentage: (a as any).contributionPercentage ?? undefined,
+      };
+    });
 
     const kpis = dbKpis.map((k) => ({
       id: k.id,

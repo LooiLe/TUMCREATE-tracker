@@ -603,10 +603,10 @@ export default function ActionsPage() {
     return completedActions.filter((a) => a.category === 'non_research');
   }, [completedActions]);
 
-  // Attention Needed (Urgent, Overdue, Blocked)
+  // Attention Needed (Urgent, Overdue, Blocked, Expired)
   const attentionActions = useMemo(() => {
     return activeActions.filter(
-      (a) => a.status === 'blocked' || a.priority === 'urgent' || isOverdue(a.dueDate)
+      (a) => a.status === 'blocked' || a.priority === 'urgent' || isOverdue(a.dueDate) || a.status === 'expired'
     );
   }, [activeActions]);
 
@@ -659,7 +659,7 @@ export default function ActionsPage() {
 
   // Render Status Pill
   const renderStatusBadge = (status: ActionStatus) => {
-    const config = ACTION_STATUS_CONFIG[status];
+    const config = ACTION_STATUS_CONFIG[status] || ACTION_STATUS_CONFIG.todo;
     return (
       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${config.badgeClass}`}>
         <span>{config.label}</span>
@@ -679,6 +679,8 @@ export default function ActionsPage() {
         className={`group bg-white dark:bg-zinc-900 border rounded-xl p-3.5 shadow-xs hover:shadow-md transition-all ${
           action.status === 'blocked'
             ? 'border-rose-300 dark:border-rose-800/80 bg-rose-50/20 dark:bg-rose-950/10'
+            : action.status === 'expired'
+            ? 'border-red-300 dark:border-red-800/80 bg-red-50/20 dark:bg-red-950/10'
             : action.priority === 'urgent'
             ? 'border-red-200 dark:border-red-800/60'
             : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
@@ -935,6 +937,8 @@ export default function ActionsPage() {
                   className={`group transition-colors hover:bg-blue-50/25 dark:hover:bg-blue-950/20 ${
                     act.status === 'blocked'
                       ? 'bg-rose-50/20 dark:bg-rose-950/10'
+                      : act.status === 'expired'
+                      ? 'bg-red-50/20 dark:bg-red-950/10'
                       : act.priority === 'urgent'
                       ? 'bg-amber-50/15 dark:bg-amber-950/5'
                       : ''
@@ -1705,6 +1709,7 @@ export default function ActionsPage() {
                 <option value="in_progress">In Progress</option>
                 <option value="blocked">Blocked</option>
                 <option value="completed">Completed</option>
+                <option value="expired">Expired</option>
               </select>
 
               {/* Sort Order Selector */}
@@ -2688,6 +2693,7 @@ export default function ActionsPage() {
                     <option value="in_progress">In Progress</option>
                     <option value="blocked">Blocked</option>
                     <option value="completed">Completed</option>
+                    <option value="expired">Expired</option>
                   </select>
                 </div>
 
@@ -3267,6 +3273,34 @@ export default function ActionsPage() {
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Mark Completed</span>
+                    </button>
+                  )}
+
+                  {selectedActionForDetail.status === 'expired' && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateAction(selectedActionForDetail.id, { status: 'in_progress', dueDate: '' });
+                        setSelectedActionForDetail((prev) => (prev ? { ...prev, status: 'in_progress', dueDate: undefined } : null));
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Resume Action</span>
+                    </button>
+                  )}
+
+                  {selectedActionForDetail.status !== 'completed' && selectedActionForDetail.status !== 'expired' && isOverdue(selectedActionForDetail.dueDate) && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateAction(selectedActionForDetail.id, { status: 'expired' });
+                        setSelectedActionForDetail((prev) => (prev ? { ...prev, status: 'expired' } : null));
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 rounded-xl flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <AlertOctagon className="w-3.5 h-3.5" />
+                      <span>Mark as Expired</span>
                     </button>
                   )}
 

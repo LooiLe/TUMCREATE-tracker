@@ -31,27 +31,44 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const formatted = actions.map((a) => ({
-      id: a.id,
-      title: a.title,
-      notes: a.notes || undefined,
-      ownerId: a.ownerId,
-      owner: a.owner,
-      category: a.category || 'research',
-      subCategory: a.subCategory || undefined,
-      workingAreaId: a.workingAreaId || undefined,
-      workingArea: a.workingArea || undefined,
-      priority: a.priority,
-      status: a.status,
-      dueDate: a.dueDate || undefined,
-      createdBy: a.createdBy,
-      createdAt: a.createdAt.toISOString(),
-      updatedAt: a.updatedAt.toISOString(),
-      completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
-      checkpointId: a.checkpointId || undefined,
-      milestoneId: a.milestoneId || undefined,
-      contributionPercentage: a.contributionPercentage ?? undefined,
-    }));
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // Auto-expire overdue actions that are past deadline and not completed
+    const overdueActionIds = actions
+      .filter((a) => a.dueDate && a.dueDate < todayStr && a.status !== 'completed' && a.status !== 'expired')
+      .map((a) => a.id);
+
+    if (overdueActionIds.length > 0) {
+      await prisma.actionItem.updateMany({
+        where: { id: { in: overdueActionIds } },
+        data: { status: 'expired' },
+      }).catch((e) => console.error('[AutoExpire Actions Error]', e));
+    }
+
+    const formatted = actions.map((a) => {
+      const isPastDeadline = Boolean(a.dueDate && a.dueDate < todayStr && a.status !== 'completed');
+      return {
+        id: a.id,
+        title: a.title,
+        notes: a.notes || undefined,
+        ownerId: a.ownerId,
+        owner: a.owner,
+        category: a.category || 'research',
+        subCategory: a.subCategory || undefined,
+        workingAreaId: a.workingAreaId || undefined,
+        workingArea: a.workingArea || undefined,
+        priority: a.priority,
+        status: isPastDeadline ? 'expired' : a.status,
+        dueDate: a.dueDate || undefined,
+        createdBy: a.createdBy,
+        createdAt: a.createdAt.toISOString(),
+        updatedAt: a.updatedAt.toISOString(),
+        completedAt: a.completedAt ? a.completedAt.toISOString() : undefined,
+        checkpointId: a.checkpointId || undefined,
+        milestoneId: a.milestoneId || undefined,
+        contributionPercentage: a.contributionPercentage ?? undefined,
+      };
+    });
 
     return NextResponse.json({ success: true, data: formatted });
   } catch (err: any) {
@@ -91,6 +108,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const todayStr = new Date().toISOString().split('T')[0];
+
     const action = await prisma.actionItem.create({
       data: {
         id: id || `act_${Date.now()}`,
@@ -101,7 +120,7 @@ export async function POST(request: NextRequest) {
         subCategory: subCategory ? subCategory.trim() : null,
         workingAreaId: isNonResearch ? null : (workingAreaId || null),
         priority: (priority as ActionPriority) || 'medium',
-        status: (status as ActionStatus) || 'todo',
+        status: (dueDate && dueDate < todayStr && status !== 'completed') ? 'expired' : ((status as ActionStatus) || 'todo'),
         dueDate: dueDate || null,
         createdBy,
         checkpointId: checkpointId || null,
