@@ -10,6 +10,7 @@ export const ALLOWED_INSTITUTIONAL_DOMAINS: string[] = [
   'tum-create.edu.sg', // Primary TUMCREATE Research Staff & Fellow Domain
   'computing.smu.edu.sg',
   'tum.de',
+  'mytum.de',
   'tum-asia.edu.sg',
   'ntu.edu.sg',
   'nus.edu.sg',
